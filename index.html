@@ -1,0 +1,3395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Penney's Game — Counter Lookup</title>
+<style>
+  /* ---------- tokens ---------- */
+  :root {
+    --bg: #f5f5f6;
+    --card: #ffffff;
+    --line: #e4e4e7;
+    --line-strong: #d4d4d8;
+    --text: #18181b;
+    --muted: #6b7280;
+    --faint: #9ca3af;
+    --hover: #f4f4f5;
+    --track: #ececef;
+    --h: #f59e0b;
+    --t: #6366f1;
+    --p3: #10b981;
+    --p3-soft: #ecfdf5;
+    --p3-ink: #065f46;
+    --accent: #4f46e5;
+    --accent-soft: #eef2ff;
+    --good: #047857;
+    --good-soft: #ecfdf5;
+    --bad: #be123c;
+    --bad-soft: #fff1f2;
+    --optimal: #eab308;
+    --optimal-soft: #fef9c3;
+  }
+  html[data-theme="dark"] {
+    --bg: #0f1115;
+    --card: #161a21;
+    --line: #252a34;
+    --line-strong: #333a47;
+    --text: #e5e7eb;
+    --muted: #9aa3b2;
+    --faint: #6b7280;
+    --hover: #1c212a;
+    --track: #222733;
+    --p3: #34d399;
+    --p3-soft: #112b23;
+    --p3-ink: #6ee7b7;
+    --accent: #818cf8;
+    --accent-soft: #1e2434;
+    --good: #34d399;
+    --good-soft: #132a22;
+    --bad: #fb7185;
+    --bad-soft: #2a1620;
+    --optimal: #facc15;
+    --optimal-soft: #2a2410;
+  }
+
+  /* ---------- base ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+  button {
+    font: inherit;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background .12s, border-color .12s;
+  }
+  button:hover { background: var(--hover); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  html[data-theme="dark"] .primary { color: #0f1115; }
+  .primary:hover { background: var(--accent); filter: brightness(1.06); }
+  .ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .ghost:hover { background: var(--hover); }
+  .placeholder { color: var(--faint); font-size: 13px; margin: 4px 0; }
+
+  /* ---------- top bar ---------- */
+  .topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .topbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 12px; padding-bottom: 12px; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  .brand p { margin: 0; font-size: 12px; color: var(--faint); }
+  .tools { display: flex; align-items: center; gap: 8px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .flip-control { position: relative; display: inline-flex; }
+  .flip-control select {
+    appearance: none; background: var(--card); border: 1px solid var(--line-strong);
+    border-radius: 8px; padding: 7px 28px 7px 10px; font: inherit; font-size: 13px;
+    color: var(--text); cursor: pointer;
+  }
+  .flip-control::after {
+    content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px;
+    border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+    transform: translateY(-70%) rotate(45deg); pointer-events: none;
+  }
+  .player-switch { display: inline-flex; align-items: center; gap: 2px; background: var(--track); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+  .player-switch[hidden] { display: none; }
+  .player-switch button { width: 30px; height: 28px; border: 0; background: transparent; border-radius: 999px; padding: 0; display: grid; place-items: center; color: var(--muted); }
+  .player-switch button[hidden] { display: none; }
+  .player-switch button:hover { background: transparent; color: var(--text); }
+  .player-switch button.on { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.07); }
+  #intentSwitch3 button { font-size: 11px; font-weight: 700; }
+  #intentSwitch3 button.on[data-intent="best"] { color: var(--good); }
+  #intentSwitch3 button.on[data-intent="worst"] { color: var(--bad); }
+  .player-num { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; font-size: 11px; font-weight: 700; }
+  .player-switch button.on .player-num { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .icon-btn { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; border: 1px solid var(--line); background: var(--card); border-radius: 8px; color: var(--muted); }
+  .icon-btn:hover { background: var(--hover); color: var(--text); }
+  .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .theme-sun { display: none; }
+  html[data-theme="dark"] .theme-sun { display: block; }
+  html[data-theme="dark"] .theme-moon { display: none; }
+  .mode-switch { display: inline-flex; align-items: center; gap: 2px; background: var(--track); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+  .mode-switch button { height: 28px; padding: 0 9px; border: 0; background: transparent; border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+  .mode-switch button:hover { background: transparent; color: var(--text); }
+  .mode-switch button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.07); }
+  /* ---------- layout ---------- */
+  .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; padding: 20px 0 40px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; scroll-margin-top: 72px; }
+  .wide { grid-column: 1 / -1; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .panel-head h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tag { font-size: 11.5px; color: var(--faint); }
+  .head-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .head-check input { margin: 0; accent-color: var(--accent); }
+  .head-title { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }  .sub { margin: 14px 0 8px; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+
+  /* ---------- coins ---------- */
+  .coin {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border-radius: 50%;
+    font-weight: 700; font-size: 14px; line-height: 1;
+    border: 0; padding: 0; flex: none; user-select: none;
+  }
+  .coin.h { background: var(--h); color: #3b2504; }
+  .coin.t { background: var(--t); color: #fff; }
+  .coin.xs { width: 22px; height: 22px; font-size: 10.5px; }
+  .coin.sm { width: 28px; height: 28px; font-size: 12.5px; }
+  .coin.lg { width: 42px; height: 42px; font-size: 18px; }
+  .coin.dim { opacity: .25; }
+  .coin.editable { cursor: pointer; }
+  .coin.editable:hover { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--line-strong); }
+  .coins { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+  /* ---------- matchup editor ---------- */
+  .sequence-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: stretch; }
+  .sequence-card { position: relative; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--card); cursor: pointer; transition: background .12s, border-color .12s; }
+  .sequence-card .cap { padding-right: 38px; }
+  .sequence-card:hover { background: var(--hover); }
+  .sequence-card.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+  .sequence-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .edit-coins { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .edit-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .edit-line .edit-coins { margin-top: 0; }
+  .dice-btn { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); color: var(--muted); cursor: pointer; }
+  .dice-btn:hover { background: var(--hover); color: var(--text); }
+  .dice-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .edit-coin { width: 30px; height: 30px; font-size: 13px; cursor: pointer; }
+  .edit-coin:hover { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--line-strong); }
+  .edit-hint { display: block; margin-top: 10px; font-size: 11px; color: var(--faint); }
+  .matchup-vs { align-self: center; font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
+  .combo-toggle { display: flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .combo-toggle input { margin: 0; accent-color: var(--accent); }
+  .combo-grid { margin-top: 10px; }
+  .quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  .quick-btn { display: flex; justify-content: center; gap: 3px; padding: 7px 4px; }
+  .quick-btn.on { border-color: var(--accent); background: var(--accent-soft); }
+  .quick.text { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 5px; }
+  .quick.text .quick-btn { padding: 6px 3px; }
+  .seq-text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+  .seq-text .h { color: #b45309; }
+  .seq-text .t { color: #4f46e5; }
+  html[data-theme="dark"] .seq-text .h { color: #fbbf24; }
+  html[data-theme="dark"] .seq-text .t { color: #a5b4fc; }
+
+  /* ---------- result card ---------- */
+  .result { margin-top: 0; border-top: 0; padding-top: 0; }
+  .cap { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); margin-bottom: 6px; }
+  .odds { display: flex; align-items: baseline; gap: 10px; margin-top: 16px; padding: 12px 14px; background: var(--track); border-radius: 10px; }
+  .odds-num { font-size: 30px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .odds-frac { font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .odds-cap { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .rule { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .pill { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: var(--track); color: var(--muted); }
+  .pill.default { background: var(--accent-soft); color: var(--accent); }
+  .pill.exception1 { background: var(--good-soft); color: var(--good); }
+  .pill.exception2 { background: var(--bad-soft); color: var(--bad); }
+  .pill.same { background: var(--good-soft); color: var(--good); }
+  .pill.opposite { background: var(--bad-soft); color: var(--bad); }
+  .pill.run { background: var(--accent-soft); color: var(--accent); }
+  .pill.alternating { background: var(--bad-soft); color: var(--bad); }
+  .pill.paired { background: var(--good-soft); color: var(--good); }
+  .pill.clustered { background: var(--optimal-soft); color: #a16207; }
+  .pill.spne { background: var(--p3-soft); color: var(--p3-ink); }
+  .pill.custom { background: var(--track); color: var(--muted); }
+  html[data-theme="dark"] .pill.clustered { color: var(--optimal); }
+  html[data-theme="dark"] .pill.spne { color: var(--p3); }
+  .boost { font-size: 11.5px; color: var(--good); }
+  .chips { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .chip-lab { font-size: 10.5px; line-height: 1.25; text-align: center; max-width: 82px; color: var(--muted); }
+  .chip-lab.lab-opp { color: var(--bad); }
+  .chip-lab.lab-same { color: var(--good); }
+  .rule-note { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .compare { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 0; }
+  .cmp-caption { margin-bottom: 2px; font-size: 11px; color: var(--faint); line-height: 1.45; }
+  .cmp { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: transparent; text-align: left; }
+  .cmp:hover { background: var(--hover); }
+  .cmp.on { border-color: var(--accent); background: var(--accent-soft); }
+  .cmp-cap { flex: none; width: 92px; font-size: 11.5px; color: var(--muted); }
+  .cmp-seq { display: flex; gap: 3px; }
+  .cmp-pct { margin-left: auto; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .cmp.on .cmp-pct { font-weight: 700; color: var(--accent); }
+  .mini-note.good { color: var(--good); }
+  .opt { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+  .opt input { accent-color: var(--accent); margin: 0; }
+
+  /* ---------- three-player matchup ---------- */
+  .sequence-editor.three { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; }
+  .sequence-editor.three .sequence-card { padding: 11px; }
+  .sequence-editor.three .edit-coins { gap: 3px; }
+  .sequence-editor.three .edit-coin { width: 24px; height: 24px; font-size: 12px; }
+  .sequence-editor.three.six .edit-coins { gap: 3px; }
+  .sequence-editor.three.six .edit-coin { width: 24px; height: 24px; font-size: 12px; }
+  .sequence-editor.three .edit-hint { font-size: 10px; margin-top: 8px; }
+  .sequence-editor.three .cap { display: flex; align-items: center; gap: 5px; padding-right: 32px; white-space: nowrap; }
+  .sequence-editor.three .auto-badge { flex: none; }
+  .pdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .pdot.p1 { background: var(--h); }
+  .pdot.p2 { background: var(--t); }
+  .pdot.p3 { background: var(--p3); }
+  .auto-badge { margin-left: auto; font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--p3-ink); background: var(--p3-soft); border-radius: 4px; padding: 1px 4px; }
+  .auto-badge.custom { color: var(--muted); background: var(--track); }
+
+  .tri-odds { margin-top: 14px; padding: 11px 13px; background: var(--track); border-radius: 10px; }
+  .tri-odds-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 5px; font-size: 10px; color: var(--faint); }
+  .tri-odds-cap b { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .tri-row { display: grid; grid-template-columns: 68px minmax(44px, 1fr) 52px; align-items: center; gap: 7px; padding: 3px 0; }
+  .tri-who { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .tri-row .bar { min-width: 0; height: 7px; }
+  .tri-row.p1 .bar i { background: var(--h); }
+  .tri-row.p2 .bar i { background: var(--t); }
+  .tri-row.p3 .bar i { background: var(--p3); }
+  .tri-pct { text-align: right; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tri-frac { text-align: right; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tw-note { margin: 8px 0 0; font-size: 11px; color: var(--faint); line-height: 1.45; }
+  .notice { margin: 10px 0 0; padding: 7px 9px; border-radius: 7px; background: var(--bad-soft); color: var(--bad); font-size: 11.5px; }
+
+  .dot.p3 { background: var(--p3); }
+  .score-nums.three { gap: 8px 12px; flex-wrap: wrap; }
+  .score-nums.three .games { margin-left: auto; }
+  .score-nums.three .dot { margin-right: 4px; }
+  .score-meta.three { gap: 8px 12px; flex-wrap: wrap; }
+  .score-meta.three span { white-space: nowrap; }
+  .split.three .a { border-radius: 5px 0 0 5px; }
+  .split.three .b { right: auto; border-radius: 0; }
+  .split.three .c { position: absolute; top: 0; bottom: 0; right: 0; background: var(--p3); border-radius: 0 5px 5px 0; }
+
+  /* ---------- table ---------- */
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .table-mode { font-size: 11.5px; color: var(--faint); }
+  .filter { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
+  .filter-prefix { align-self: center; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+  .filter:hover { background: var(--hover); }
+  .filter.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+  .panel.long .tablewrap { max-height: 640px; overflow: auto; }
+  .panel.long .matrix thead { position: sticky; top: 0; z-index: 2; background: var(--card); }
+  .matrix { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 540px; }
+  .matrix th {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--faint); font-weight: 600; text-align: left;
+    padding: 8px 10px; border-bottom: 1px solid var(--line);
+  }
+  .matrix th button {
+    background: none; border: 0; padding: 0; font: inherit; color: inherit;
+    text-transform: inherit; letter-spacing: inherit; cursor: pointer;
+  }
+  .matrix th button:hover { color: var(--text); background: none; }
+  .matrix th .arrow { font-size: 8px; margin-left: 2px; }
+  .rate-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .rate-toggle input { margin: 0; accent-color: var(--accent); }
+  .rate-compare { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
+  .rate-row { display: grid; grid-template-columns: 58px minmax(70px, 1fr) 40px; align-items: center; gap: 6px; }
+  .rate-label { font-size: 9.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .03em; }
+  .rate-value { font-size: 10.5px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rate-row .bar { min-width: 0; height: 6px; }
+  .rate-row.custom .bar i { background: var(--accent); }
+  .rate-row.optimal .bar i { background: var(--optimal); }
+  .rate-row.other .bar i { background: var(--muted); opacity: .55; }
+  .rate-row.optimal .rate-value { color: #a16207; }
+  html[data-theme="dark"] .rate-row.optimal .rate-value { color: var(--optimal); }
+  .panel.compare-rates .matrix { min-width: 680px; }
+  .matrix td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .matrix tbody tr:last-child td { border-bottom: 0; }
+  .matrix tbody tr { cursor: pointer; }
+  .matrix tbody tr:hover { background: var(--hover); }
+  .matrix tbody tr.sel { background: var(--accent-soft); }
+  .matrix tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .matrix td .coins { flex-wrap: nowrap; gap: 5px; }
+  .bar { position: relative; height: 8px; border-radius: 4px; background: var(--track); min-width: 110px; }
+  .bar-line { display: flex; align-items: center; gap: 8px; }
+  .bar-line .bar, .bar-line .bar-dual { flex: 1; min-width: 70px; }
+  .bar-rate { flex: none; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); }
+  .bar .mark { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--text); opacity: .45; }
+  .bar-dual { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 110px; }
+  .bar-dual .bar { min-width: 0; }
+  .bar.optimal i { background: var(--optimal); }
+  .bar-dual > .mark { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--text); opacity: .45; }
+  .win-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--faint); }
+  .win-legend i { display: inline-block; width: 11px; height: 6px; border-radius: 2px; }
+  .win-legend .custom { background: var(--accent); }
+  .win-legend .optimal { background: var(--optimal); margin-left: 7px; }
+  .odds-cell { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .odds-cell b { font-weight: 600; }
+  .odds-cell span { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .odds-cell .optimal-readout { display: block; color: #a16207; font-size: 11px; margin: 2px 0 0; }
+  html[data-theme="dark"] .odds-cell .optimal-readout { color: var(--optimal); }
+  .mini-note { display: block; font-size: 10.5px; color: var(--faint); margin-top: 4px; }
+  .tri-bar { display: flex; height: 8px; min-width: 120px; border-radius: 4px; overflow: hidden; background: var(--track); }
+  .tri-bar i { display: block; height: 100%; }
+  .tri-bar .p1 { background: var(--h); }
+  .tri-bar .p2 { background: var(--t); }
+  .tri-bar .p3 { background: var(--p3); }
+  .tri-vals { display: flex; justify-content: space-between; gap: 4px; margin-top: 3px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tri-vals .p1 { color: #a16207; }
+  .tri-vals .p2 { color: var(--t); }
+  .tri-vals .p3 { color: var(--p3-ink); }
+  html[data-theme="dark"] .tri-vals .p1 { color: var(--h); }
+  html[data-theme="dark"] .tri-vals .p3 { color: var(--p3); }
+  .odds-head { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+  .alt-tri { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); border-radius: 6px; }
+  .alt-tri[data-act="alt3"] { cursor: pointer; }
+  .alt-tri[data-act="alt3"]:hover { background: var(--hover); }
+  .alt-tri[data-act="alt3"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bar-label { margin-bottom: 3px; font-size: 9px; line-height: 1.3; text-align: left; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; white-space: normal; }
+  .bar-label .bl-rule { display: block; margin-left: 0; color: inherit; font-size: 8.5px; letter-spacing: .02em; }
+  .matrix th .pdot { margin-right: 4px; vertical-align: 1px; }
+
+  /* ---------- simulator ---------- */
+  .sim-match { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .sim-match .coins { flex-wrap: nowrap; gap: 5px; }
+  .sim-match.three { gap: 9px; }
+  .sim-match.three .mcol { min-width: 0; }
+  .sim-match.three .mcol .cap { display: flex; align-items: center; gap: 4px; }
+  .sim-match.three .coin.sm { width: 22px; height: 22px; font-size: 10px; }
+  .sim-match.three.six .coin.sm { width: 18px; height: 18px; font-size: 8.5px; }
+  .sim-match.three.six .coins { gap: 3px; }
+  .vs { font-size: 12px; color: var(--faint); }
+  .score-nums { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+  .score-nums b { color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; margin: 0 3px; }
+  .score-nums .games { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 6px 0 0; vertical-align: middle; }
+  .dot.t { margin: 0 0 0 6px; }
+  .dot.h { background: var(--h); }
+  .dot.t { background: var(--t); }
+  .split { position: relative; height: 10px; border-radius: 5px; background: var(--track); margin-bottom: 7px; }
+  .split i { position: absolute; top: 0; bottom: 0; }
+  .split .a { left: 0; background: var(--h); border-radius: 5px 0 0 5px; }
+  .split .b { right: 0; background: var(--t); border-radius: 0 5px 5px 0; }
+  .split b { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--text); opacity: .4; }
+  .score-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+  .hist { --hist-color: var(--h); margin: 0 0 4px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--track); cursor: pointer; }
+  .hist[hidden] { display: none; }
+  .hist.view-p2 { --hist-color: var(--t); }
+  .hist.view-p3 { --hist-color: var(--p3); }
+  .hist:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hist-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 11px; }
+  .hist-title { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); line-height: 1.5; }
+  .hist-summary { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+  .hist-who { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hist-who i { width: 7px; height: 7px; border-radius: 50%; background: var(--hist-color); flex: none; }
+  .hist-who i.both { background: linear-gradient(90deg, var(--h) 50%, var(--t) 50%); }
+  .hist-who i.all { background: linear-gradient(90deg, var(--h) 33.33%, var(--t) 33.33% 66.66%, var(--p3) 66.66%); }
+  .hist-who b { font-weight: 600; }
+  .hist-stats { font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hist-bars { display: flex; align-items: flex-end; gap: 2px; height: 62px; padding-bottom: 1px; border-bottom: 1px solid var(--line-strong); }
+  .hist-bin { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+  .hist-bin i { display: block; width: 100%; border-radius: 2px 2px 0 0; background: var(--hist-color); opacity: .78; transition: height .18s ease; }
+  .hist-bin i.on { min-height: 2px; }
+  .hist-bin:hover i { opacity: 1; }
+  .hist-bars.both .hist-bin { gap: 1px; }
+  .hist-bars.both .hist-bin i { flex: 1 1 0; width: auto; min-width: 0; }
+  .hist-bars.both .hist-bin i.p1 { background: var(--h); }
+  .hist-bars.both .hist-bin i.p2 { background: var(--t); }
+  .hist-bars.all .hist-bin { gap: 1px; }
+  .hist-bars.all .hist-bin i { flex: 1 1 0; width: auto; min-width: 0; }
+  .hist-bars.all .hist-bin i.p1 { background: var(--h); }
+  .hist-bars.all .hist-bin i.p2 { background: var(--t); }
+  .hist-bars.all .hist-bin i.p3 { background: var(--p3); }
+  .hist-key { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px; }
+  .hist-key-row { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .hist-key-row i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .hist-key-row i.p1 { background: var(--h); }
+  .hist-key-row i.p2 { background: var(--t); }
+  .hist-key-row i.p3 { background: var(--p3); }
+  .hist-key-name { color: var(--text); font-weight: 600; }
+  .hist-key-row b { color: var(--text); font-weight: 600; }
+  .hist-key-row em { margin-left: auto; font-style: normal; color: var(--faint); white-space: nowrap; }
+  .hist-axis { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 4px; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .hist-switch { color: var(--faint); white-space: nowrap; }
+  .hist:hover .hist-switch { color: var(--text); }
+
+  .tape {
+    display: flex; gap: 4px; align-items: center; overflow-x: auto;
+    padding: 12px 2px; min-height: 46px;
+    border-bottom: 1px solid var(--line); margin: 14px 0 10px;
+  }
+  .tape .coin { flex: none; }
+  .tape-more { color: var(--faint); font-size: 12px; }
+  .progress { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .prog { display: flex; align-items: center; gap: 10px; }
+  .prog-cap { width: 34px; flex: none; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+  .prog-coins { display: flex; gap: 4px; }
+  .prog-count { margin-left: auto; font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .status { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); min-height: 18px; }
+
+  /* ---------- footer ---------- */
+  .foot { max-width: 1160px; margin: 0 auto; padding: 0 20px 40px; color: var(--faint); font-size: 12px; line-height: 1.6; }
+  .foot code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; }
+
+  /* ---------- info drawer ---------- */
+  .info-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.38); }
+  .info-drawer {
+    position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 51;
+    width: min(460px, calc(100vw - 24px)); display: flex; flex-direction: column;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 24px 70px rgba(0,0,0,.22); overflow: hidden;
+  }
+  .info-drawer[hidden], .info-backdrop[hidden], [data-info-panel][hidden] { display: none !important; }
+  .info-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px; border-bottom: 1px solid var(--line); }
+  .info-kicker { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+  .info-head h2 { margin: 2px 0 0; font-size: 18px; letter-spacing: -.01em; }
+  .info-tabs { position: relative; z-index: 2; flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .info-tabs button { min-width: 0; border: 1px solid transparent; background: transparent; border-radius: 7px; padding: 6px 3px; font-size: 11.5px; white-space: nowrap; color: var(--muted); }
+  .info-tabs button:hover { background: var(--hover); }
+  .info-tabs button.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+  .info-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 28px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .info-body h3 { margin: 18px 0 7px; color: var(--text); font-size: 13.5px; }
+  .info-body h3:first-child { margin-top: 0; }
+  .info-body p { margin: 0 0 10px; }
+  .info-body b, .info-body strong { color: var(--text); }
+  .info-body code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; color: var(--text); background: var(--track); padding: 1px 4px; border-radius: 4px; }
+  .info-callout { margin: 12px 0; padding: 11px 12px; background: var(--track); border: 1px solid var(--line); border-radius: 9px; }
+  .info-strategies { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 18px; }
+  .info-strategies > div { padding: 10px 11px; background: var(--track); border: 1px solid var(--line); border-radius: 8px; }
+  .info-strategies code { margin-left: 6px; }
+  .info-strategies p { margin: 4px 0 0; font-size: 12px; }
+  .info-table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 12px; }
+  .info-table th { text-align: left; color: var(--faint); font-weight: 600; padding: 6px 7px; border-bottom: 1px solid var(--line); }
+  .info-table td { padding: 6px 7px; border-bottom: 1px solid var(--line); }
+  .info-table tr:last-child td { border-bottom: 0; }
+  .info-table .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text); letter-spacing: .03em; }
+  body.info-open { overflow: hidden; }
+
+  /* ---------- responsive ---------- */
+  @media (min-width: 1161px) {
+    .sequence-editor.three.six .edit-coins { gap: 2px; }
+    .sequence-editor.three.six .edit-coin { width: 20px; height: 20px; font-size: 10px; }
+  }
+  @media (max-width: 1160px) {
+    body.three-p .grid { grid-template-columns: 1fr; }
+    body.three-p .wide { grid-column: auto; }
+  }
+  @media (max-width: 940px) {
+    .grid { grid-template-columns: 1fr; }
+    .wide { grid-column: auto; }
+  }
+  @media (max-width: 620px) {
+    .brand p { display: none; }
+    .topbar { position: static; }
+    .topbar .wrap { flex-wrap: wrap; row-gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+    .tools { flex: 0 0 100%; width: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .panel { padding: 14px; }
+    .sequence-editor { grid-template-columns: 1fr; }
+    .matchup-vs { justify-self: center; }
+    .edit-coin { width: 34px; height: 34px; font-size: 15px; }
+    .odds-num { font-size: 26px; }
+    .btnrow { gap: 6px; }
+
+    .matrix { min-width: 0; }
+    .panel.compare-rates .matrix { min-width: 0; }
+    .panel.long .tablewrap { max-height: 70vh; }
+    .matrix th, .matrix td { padding: 8px 6px; }
+    .matrix td .coins { gap: 4px; }
+    .matrix .coin.sm { width: 22px; height: 22px; font-size: 10.5px; }
+    .sim-match.six { gap: 8px; }
+    .sim-match.six .coin.sm { width: 18px; height: 18px; font-size: 8.5px; }
+    .sim-match.six .coins { gap: 3px; }
+    .panel.six .matrix .coin.sm { width: 16px; height: 16px; font-size: 8px; }
+    .panel.six .matrix td .coins { gap: 2px; }
+    .odds-cell span { display: block; margin: 1px 0 0; }
+
+    .sequence-editor.three { grid-template-columns: 1fr; }
+    .sequence-editor.three .sequence-card { padding: 14px; }
+    .sequence-editor.three .edit-coins { gap: 6px; }
+    .sequence-editor.three .edit-coin { width: 34px; height: 34px; font-size: 15px; }
+    .sequence-editor.three.six .edit-coins { gap: 6px; }
+    .sequence-editor.three.six .edit-coin { width: 34px; height: 34px; font-size: 15px; }
+    .sequence-editor.three .edit-hint { font-size: 11px; }
+    .sim-match.three { flex-direction: column; align-items: stretch; gap: 8px; }
+    .sim-match.three .vs { display: none; }
+    .sim-match.three .mcol { display: flex; align-items: center; gap: 8px; }
+    .sim-match.three .mcol .cap { margin: 0; min-width: 58px; }
+    .sim-match.three .coins { flex-wrap: nowrap; }
+    .tri-row { grid-template-columns: 64px minmax(36px, 1fr) 50px; gap: 6px; }
+  }
+  @media (max-width: 520px) {
+    .topbar .wrap { gap: 8px; }
+    .tools { gap: 5px; }
+    .brand h1 { font-size: 15px; }
+    .flip-control select { padding: 6px 25px 6px 8px; font-size: 12px; }
+    .player-switch button { width: 28px; height: 26px; }
+    .icon-btn { width: 32px; height: 32px; }
+    .info-drawer { top: 0; right: 0; bottom: 0; width: 100%; border-radius: 0; }
+  }
+  @media (max-width: 360px) {
+    .wrap { padding-left: 12px; padding-right: 12px; }
+    .brand h1 { font-size: 14px; }
+    .ghost { padding: 8px 5px; }
+    .panel { padding: 12px; }
+    .foot { padding-left: 12px; padding-right: 12px; }
+    .edit-coin { width: 32px; height: 32px; font-size: 14px; }
+
+    .sim-match { gap: 10px; }
+    .sim-match .coin.sm { width: 20px; height: 20px; font-size: 9px; }
+    .sim-match .coins { gap: 4px; }
+
+    .compare .cmp { gap: 8px; padding: 6px 7px; }
+    .cmp-cap { width: 78px; font-size: 11px; }
+    .cmp-seq { gap: 2px; }
+    .cmp-seq .coin.xs { width: 20px; height: 20px; font-size: 9px; }
+    .cmp-pct { font-size: 11.5px; }
+
+    .matrix th, .matrix td { padding: 8px 4px; }
+    .matrix .coin.sm { width: 18px; height: 18px; font-size: 9px; }
+    .matrix td .coins { gap: 3px; }
+    body.three-p .matrix th, body.three-p .matrix td { padding-left: 2px; padding-right: 2px; }
+    body.three-p .tri-bar { min-width: 90px; }
+    body.three-p .tri-vals { font-size: 9.5px; gap: 3px; }
+    .mini-note { font-size: 9.5px; }
+    .info-tabs { padding: 8px; gap: 3px; }
+    .info-tabs button { padding: 6px 1px; font-size: 10.5px; }
+    .info-body { padding-left: 14px; padding-right: 14px; }
+    .info-table { font-size: 10.5px; }
+    .info-table th, .info-table td { padding: 5px 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Penney's Game</h1>
+      <p id="brandSub">Counter-strategy lookup and odds</p>
+    </div>
+    <div class="tools">
+      <div class="mode-switch" id="modeSwitch" role="group" aria-label="Number of players">
+        <button data-act="players" data-players="2" class="on" aria-pressed="true" aria-label="Two players" title="Two-player mode">2P</button>
+        <button data-act="players" data-players="3" aria-pressed="false" aria-label="Three players" title="Three-player mode">3P</button>
+      </div>
+
+      <label class="flip-control">
+        <span class="sr-only">Number of flips</span>
+        <select id="flipSelect" aria-label="Number of flips">
+          <option value="3">3 flips</option>
+          <option value="4">4 flips</option>
+          <option value="5">5 flips</option>
+          <option value="6">6 flips</option>
+        </select>
+      </label>
+
+      <div class="player-switch" id="playerSwitch" role="group" aria-label="Optimize for player">
+        <button data-act="player" data-player="1" aria-label="Maximize Player 1's win chance" title="Maximize Player 1's win chance"><span class="player-num">1</span></button>
+        <button data-act="player" data-player="2" class="on" aria-label="Maximize Player 2's win chance" title="Maximize Player 2's win chance"><span class="player-num">2</span></button>
+      </div>
+      <div class="player-switch" id="intentSwitch3" role="group" aria-label="Three-player objective" hidden>
+        <button data-act="intent3" data-intent="best" class="on" aria-pressed="true" aria-label="Win mode — everyone tries to win" title="Win mode — everyone tries to win">W</button>
+        <button data-act="intent3" data-intent="worst" aria-pressed="false" aria-label="Lose mode — everyone tries to lose" title="Lose mode — everyone tries to lose">L</button>
+      </div>
+
+      <button class="icon-btn" data-act="theme" id="themeBtn" aria-label="Switch color theme" title="Switch color theme">
+        <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg>
+        <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg>
+      </button>
+
+      <button class="icon-btn" data-act="info" id="infoBtn" aria-label="Open information" title="Information">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".8" fill="currentColor" stroke="none"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+
+    <!-- ============ matchup ============ -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Matchup</h2>
+        <span class="tag">Click a sequence to edit</span>
+      </div>
+
+      <div class="result" id="result"></div>
+    </section>
+
+    <!-- ============ simulator ============ -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Simulator</h2>
+        <span class="tag">real coin flips</span>
+      </div>
+
+      <div class="sim-match" id="simMatch"></div>
+      <div id="score"></div>
+      <div class="hist" id="hist" data-act="hist-toggle" role="button" tabindex="0" aria-label="Game-length histogram" hidden></div>
+      <div class="tape" id="tape"></div>
+      <div class="progress" id="progress"></div>
+
+      <div class="btnrow">
+        <button data-act="flip">Flip 1 coin</button>
+        <button data-act="run">Run 1 game</button>
+        <button class="primary" data-act="batch" id="batchBtn">Simulate</button>
+        <button class="ghost" data-act="reset" title="Reset stats">Reset</button>
+      </div>
+      <p class="status" id="status"></p>
+    </section>
+
+    <!-- ============ reference table ============ -->
+    <section class="panel wide" id="refPanel">
+      <div class="panel-head">
+        <label class="head-check">
+          <input type="checkbox" id="tableToggle" checked aria-label="Show all matchups">
+          <span class="head-title">All matchups</span>
+        </label>
+        <div class="filters" id="filters"></div>
+      </div>
+      <div class="tablewrap">
+        <table class="matrix" id="matrix"></table>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<p class="foot" id="foot">
+  Odds are exact, not sampled: they use Conway's overlap correlation and are
+  cross-checked against the standard 3- and 4-flip tables on load (see the browser console).
+  Everything is driven by <code>GAME_DATA</code> at the top of the script — add or change sequences there
+  and the counters, odds and table update themselves.
+  In 5- and 6-flip modes, every optimal counter copies Player 1's first n−1 flips — only the leading coin changes.
+  Worst-counter mode excludes identical patterns and maximizes Player 1's chance.
+</p>
+
+<div class="info-backdrop" id="infoBackdrop" hidden></div>
+<aside class="info-drawer" id="infoDrawer" role="dialog" aria-modal="true" aria-labelledby="infoTitle" hidden>
+  <div class="info-head">
+    <div>
+      <span class="info-kicker">Reference</span>
+      <h2 id="infoTitle">Penney's Game</h2>
+    </div>
+    <button class="icon-btn" data-act="close-info" id="infoClose" aria-label="Close information">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+
+  <div class="info-tabs" id="infoTabs" role="tablist" aria-label="Information sections">
+    <button role="tab" data-act="tab" data-tab="guide" class="on" aria-selected="true">Guide</button>
+    <button role="tab" data-act="tab" data-tab="best" aria-selected="false">Best</button>
+    <button role="tab" data-act="tab" data-tab="worst" aria-selected="false">Worst</button>
+    <button role="tab" data-act="tab" data-tab="sim" aria-selected="false">Simulator</button>
+    <button role="tab" data-act="tab" data-tab="guide3" aria-selected="false" hidden>Guide</button>
+    <button role="tab" data-act="tab" data-tab="best3" aria-selected="false" hidden>Best</button>
+    <button role="tab" data-act="tab" data-tab="worst3" aria-selected="false" hidden>Worst</button>
+    <button role="tab" data-act="tab" data-tab="sim3" aria-selected="false" hidden>Simulator</button>
+  </div>
+
+  <div class="info-body">
+    <section data-info-panel="guide" role="tabpanel">
+      <h3>What is Penney's Game?</h3>
+      <p>Player 1 chooses a sequence of heads and tails. Player 2 sees it and chooses a different sequence. Fair coins are then flipped until one sequence appears; that player wins.</p>
+
+      <div class="info-callout">
+        <strong>Top bar</strong><br>
+        Pick 3–6 flips. Press <b>1</b> to maximize Player 1's win chance, or <b>2</b> to maximize Player 2's. The sun/moon button changes the theme.
+      </div>
+
+      <h3>Best vs Worst</h3>
+      <p><b>Best (Player 2)</b> chooses the counter that maximizes Player 2's chance of winning. <b>Worst (Player 1)</b> deliberately chooses the distinct counter that minimizes Player 2's chance, which is the same as maximizing Player 1's chance. Identical patterns are excluded from the automatic worst-counter search.</p>
+
+      <h3>Matchup</h3>
+      <p>Player 1 is selected first. Click either sequence card to select it, then click individual coins to flip them one at a time. The die button randomizes the selected sequence. Player 2 starts from the automatic counter; changing one of its coins switches to a custom counter.</p>
+      <p>With Player 1 selected, check <b>Show all Player 1 combinations</b> to open the full sequence grid. Re-check <b>Use the best/worst counter</b> to return Player 2 to the automatic choice.</p>
+
+      <h3>All matchups</h3>
+      <p>Click any row to load it. Sort by Player 1, Player 2 or the odds header. Leave <b>All matchups</b> checked for the full table, or uncheck it to show only the selected matchup. The checkbox in the <b>Odds</b> header expands the relevant strategy rates; when it is unchecked, the percentage sits to the right of the bar. Filters only show categories that apply to the chosen flip count.</p>
+      <p>The table follows the matchup. With a custom counter, the blue bar is your rate and the yellow bar is the optimal/automatic rate for that Player 1 sequence.</p>
+
+      <h3>Simulator</h3>
+      <p>Flip one coin at a time, animate a full game, run a batch, or reset. The tape shows the actual flips and both prefix meters light up as the sequences get closer. Completed games also feed the game-length histogram.</p>
+    </section>
+
+    <section data-info-panel="best" role="tabpanel" hidden>
+      <div id="bestInfo"></div>
+    </section>
+
+    <section data-info-panel="worst" role="tabpanel" hidden>
+      <div id="worstInfo"></div>
+    </section>
+
+    <section data-info-panel="sim" role="tabpanel" hidden>
+      <h3>Step by step</h3>
+      <p><b>Flip 1 coin</b> reveals one fair flip. The history tape grows and the matched prefix of each sequence is highlighted.</p>
+      <h3>Full games</h3>
+      <p><b>Run 1 game</b> animates until someone wins. <b>Simulate</b> runs a 10,000-game batch instantly and adds it to the scoreboard.</p>
+      <h3>Reading the scoreboard</h3>
+      <p>The amber/indigo bar is the observed win split. The vertical marker is the exact theoretical split. Percentages next to each player show observed vs expected.</p>
+      <h3>Game-length histogram</h3>
+      <p>Completed games are grouped by how many flips they lasted. Clicking the chart cycles through Player 1's wins in amber, Player 2's wins in indigo, and a combined view with both players on one shared axis. The combined view pairs the bars side by side and lists each player's win count, median and mean. The single views show the same median and mean under the active win count. The final bar groups the long tail. Hover a bar to see its exact range and game count; Reset clears the histogram along with the scoreboard.</p>
+      <h3>Fair coins</h3>
+      <p>Every flip uses <code>Math.random()</code>. Small samples will drift; larger batches should converge to the exact odds.</p>
+    </section>
+
+    <section data-info-panel="guide3" role="tabpanel" hidden>
+      <h3>Three-player Penney's Game</h3>
+      <p>Player 1 chooses a sequence. Player 2 sees it and chooses a different sequence. Player 3 sees both and chooses a third. Fair coins are flipped until one of the three sequences appears; that player wins.</p>
+
+      <h3>W or L?</h3>
+      <p>The <b>W</b> / <b>L</b> switch in the top bar sets the goal for the automatic counters. <b>W</b> makes Player 2 and Player 3 try to win. <b>L</b> makes them try to lose: each picks the counter that minimizes its own win chance, and Player 2 anticipates Player 3 doing the same. Player 1's sequence stays as your anchor, so use the coin controls or the table to choose it.</p>
+      <div class="info-callout">
+        <strong>One counter checkbox</strong><br>
+        <b>Use the best counter</b> (W) or <b>Use the worst counter</b> (L) — the checkbox starts checked. Checked: Player 2 and Player 3 are filled in automatically by backward induction. Unchecked: all three sequences are editable. Changing a Player 2 or Player 3 coin also switches to manual; re-check the box to restore the automatic pair.
+      </div>
+
+      <h3>Why 3P counters differ from 2P</h3>
+      <p>In two-player Penney, Player 2 only has to beat Player 1. In three-player, Player 3 answers Player 2, so Player 2 must choose a counter that survives that answer. See the <b>Best</b> and <b>Worst</b> tabs for worked examples.</p>
+
+      <h3>Exact math</h3>
+      <p>The odds are not sampled. Each matchup is solved from the generalized Conway overlap correlations as a small linear system — equivalent to an absorbing Markov chain over the prefixes of the three sequences. At 6 flips there are 64 sequences and 41,664 distinct three-sequence sets; the engine caches the best and worst responses so switching W/L stays interactive.</p>
+
+      <h3>Reading the screen</h3>
+      <p>Player 1 is amber, Player 2 is indigo, and Player 3 is emerald. The odds card shows all three exact probabilities; in L mode, lower is better. The reference table lists every Player 1 anchor with its automatic Player 2 and Player 3 responses; click a row to load it. The automatic bar is labelled <b>Optimal</b> in W (or <b>Worst</b> in L). Check the box in the Odds header to add a second tri-bar showing the three-player odds if Player 2 used its 2-player counter instead; that bar is labelled <b>2P Best</b> or <b>2P Worst</b> plus its 2P rule. Click the added bar to load that alternative: Player 1 stays the same, Players 2 and 3 become manual, and the counter box unchecks. Use the <b>2P rule</b> filters to show All, Default, Same first, Opposite first, or the worst-counter categories. The histogram cycles Player 1 → Player 2 → Player 3 → all three, with grouped bars on a shared scale.</p>
+    </section>
+
+    <section data-info-panel="best3" role="tabpanel" hidden>
+      <h3>Best counters in 3P</h3>
+      <p>In <b>W</b> mode, Player 3 picks the sequence that maximizes its own exact win chance. Player 2 picks knowing Player 3 will answer that way. Player 1's sequence is your anchor, so choose it with the coin controls or the table.</p>
+      <div class="info-callout">
+        <strong>The 2P best counter is not automatically the 3P best counter</strong><br>
+        A counter that is strong heads-up can give Player 3 an even better answer. Player 2 has to anticipate that response.
+      </div>
+      <table class="info-table">
+        <thead><tr><th>Player 1 = THH</th><th>P2 counter</th><th>P2 win chance</th></tr></thead>
+        <tbody>
+          <tr><td>2P best</td><td class="mono">TTH</td><td>66.7% (2/3)</td></tr>
+          <tr><td>TTH used in 3P</td><td class="mono">TTH</td><td>25.0% (1/4)</td></tr>
+          <tr><td>3P best</td><td class="mono">HTT</td><td>37.5% (3/8)</td></tr>
+        </tbody>
+      </table>
+      <p>With P1 = THH and P2 = HTT, Player 3 answers <b>HTH</b>. The exact split is P1 25%, P2 37.5%, P3 37.5%. If P2 uses the 2P counter <b>TTH</b> instead, Player 3 answers <b>HTT</b> and P2 falls to 25.0%.</p>
+      <p>The reference table lists the W-mode response for every Player 1 anchor; sort by odds to compare anchors. The automatic bar is labelled <b>Optimal</b>; check the box in the Odds header to add a second bar labelled <b>2P Best</b> plus the 2P rule (Default, Same first or Opposite first). Click that bar to load the alternative triple in manual mode; Player 1 stays the same and the counter box unchecks. Hover the bar to see P2's counter and P3's answer. The <b>2P rule</b> filters use those same categories.</p>
+    </section>
+
+    <section data-info-panel="worst3" role="tabpanel" hidden>
+      <h3>Worst counters in 3P</h3>
+      <p>In <b>L</b> mode, the automatic counters are trying to lose. Player 3 picks the sequence that minimizes its own exact win chance, then Player 2 picks knowing Player 3 will do the same. Player 1's sequence stays your anchor.</p>
+      <div class="info-callout">
+        <strong>Worst is not just the 2P worst counter</strong><br>
+        The 3P optimizer can choose a different sequence once Player 3 is allowed to answer. Ties are broken in sequence order (H before T).
+      </div>
+      <table class="info-table">
+        <thead><tr><th>Player 1 = HHT</th><th>P2 counter</th><th>P2 win chance</th></tr></thead>
+        <tbody>
+          <tr><td>2P worst</td><td class="mono">TTT</td><td>30.0% (3/10)</td></tr>
+          <tr><td>TTT used in 3P</td><td class="mono">TTT</td><td>25.0% (1/4)</td></tr>
+          <tr><td>3P worst</td><td class="mono">HTH</td><td>25.0% (1/4)</td></tr>
+        </tbody>
+      </table>
+      <p>With P1 = HHT and P2 = HTH, Player 3 answers <b>HTT</b>. The exact split is P1 50%, P2 25%, P3 25%. The 2P worst counter <b>TTT</b> also reaches 25% after P3's answer, but the full triple is different; the 3P tie-break picks HTH.</p>
+      <p>Lower win chances are better in L mode. The automatic bar is labelled <b>Worst</b>; check the box in the Odds header to add a second bar labelled <b>2P Worst</b> plus the 2P rule (Constant run, Alternating, Paired or Clustered). Click that bar to load the alternative triple in manual mode; Player 1 stays the same and the counter box unchecks. Hover the bar to see P2's counter and P3's answer. The <b>2P rule</b> filters use those same categories.</p>
+    </section>
+
+    <section data-info-panel="sim3" role="tabpanel" hidden>
+      <h3>Step by step</h3>
+      <p><b>Flip 1 coin</b> reveals one fair flip. The tape grows, and all three prefix meters light up as the sequences get closer.</p>
+      <h3>Full games</h3>
+      <p><b>Run 1 game</b> animates until one of the three sequences wins. <b>Simulate</b> runs a 10,000-game batch instantly and adds it to the scoreboard.</p>
+      <h3>Reading the scoreboard</h3>
+      <p>The three-colour bar is the observed win split. The vertical markers are the exact theoretical boundaries. Counts show observed wins; the line underneath compares each observed share with its exact expectation.</p>
+      <h3>Game-length histogram</h3>
+      <p>Completed games are grouped by length. Clicking cycles Player 1's wins in amber, Player 2's in indigo, Player 3's in emerald, and a combined view with all three players on one shared axis. The combined view groups the three bars side by side and lists each player's win count, median and mean.</p>
+      <h3>Fair coins</h3>
+      <p>Every flip uses <code>Math.random()</code>. The exact odds are computed separately; the histogram is an empirical sample and will drift at small batch sizes.</p>
+    </section>
+  </div>
+</aside>
+
+<script>
+/* =========================================================
+   Configuration
+   ========================================================= */
+const CONFIG = {
+  batchSize: 10000,  // games per "Simulate" click
+  stepMs: 90,        // delay between flips in "Run 1 game"
+  tapeMax: 48,       // coins kept visible in the tape
+  verifyData: true,  // cross-check computed odds against SPEC_REFERENCE on load
+  defaultMode: 3
+};
+
+/* =========================================================
+   Data
+   Every sequence the app knows about. Counters, rule types and
+   odds are derived from these, so editing this list is enough.
+   ========================================================= */
+const GAME_DATA = {
+  3: ['HHH', 'HHT', 'HTH', 'HTT', 'THH', 'THT', 'TTH', 'TTT'],
+  4: [
+    'HHHH', 'HHHT', 'HHTH', 'HHTT', 'HTHH', 'HTHT', 'HTTH', 'HTTT',
+    'THHH', 'THHT', 'THTH', 'THTT', 'TTHH', 'TTHT', 'TTTH', 'TTTT'
+  ],
+  5: [
+    'HHHHH', 'HHHHT', 'HHHTH', 'HHHTT', 'HHTHH', 'HHTHT', 'HHTTH', 'HHTTT',
+    'HTHHH', 'HTHHT', 'HTHTH', 'HTHTT', 'HTTHH', 'HTTHT', 'HTTTH', 'HTTTT',
+    'THHHH', 'THHHT', 'THHTH', 'THHTT', 'THTHH', 'THTHT', 'THTTH', 'THTTT',
+    'TTHHH', 'TTHHT', 'TTHTH', 'TTHTT', 'TTTHH', 'TTTHT', 'TTTTH', 'TTTTT'
+  ],
+  6: [
+    'HHHHHH', 'HHHHHT', 'HHHHTH', 'HHHHTT', 'HHHTHH', 'HHHTHT', 'HHHTTH', 'HHHTTT',
+    'HHTHHH', 'HHTHHT', 'HHTHTH', 'HHTHTT', 'HHTTHH', 'HHTTHT', 'HHTTTH', 'HHTTTT',
+    'HTHHHH', 'HTHHHT', 'HTHHTH', 'HTHHTT', 'HTHTHH', 'HTHTHT', 'HTHTTH', 'HTHTTT',
+    'HTTHHH', 'HTTHHT', 'HTTHTH', 'HTTHTT', 'HTTTHH', 'HTTTHT', 'HTTTTH', 'HTTTTT',
+    'THHHHH', 'THHHHT', 'THHHTH', 'THHHTT', 'THHTHH', 'THHTHT', 'THHTTH', 'THHTTT',
+    'THTHHH', 'THTHHT', 'THTHTH', 'THTHTT', 'THTTHH', 'THTTHT', 'THTTTH', 'THTTTT',
+    'TTHHHH', 'TTHHHT', 'TTHHTH', 'TTHHTT', 'TTHTHH', 'TTHTHT', 'TTHTTH', 'TTHTTT',
+    'TTTHHH', 'TTTHHT', 'TTTHTH', 'TTTHTT', 'TTTTHH', 'TTTTHT', 'TTTTTH', 'TTTTTT'
+  ]
+};
+
+/* The spec-sheet tables, used only to verify the math at startup.
+   [optimal counter, P2 fraction, simple trick, trick fraction] */
+const SPEC_REFERENCE = {
+  3: {
+    HHH: ['THH', '7/8'], HHT: ['THH', '3/4'], HTH: ['HHT', '2/3'], HTT: ['HHT', '2/3'],
+    THH: ['TTH', '2/3'], THT: ['TTH', '2/3'], TTH: ['HTT', '3/4'], TTT: ['HTT', '7/8']
+  },
+  4: {
+    HHHH: ['THHH', '15/16', 'THHH', '15/16'], HHHT: ['THHH', '7/8', 'THHH', '7/8'],
+    HHTH: ['HHHT', '2/3', 'THHT', '7/12'], HHTT: ['HHHT', '2/3', 'THHT', '7/12'],
+    HTHH: ['THTH', '9/14', 'HHTH', '3/5'], HTHT: ['HHTH', '5/7', 'HHTH', '5/7'],
+    HTTH: ['HHTT', '2/3', 'HHTT', '2/3'], HTTT: ['HHTT', '2/3', 'HHTT', '2/3'],
+    THHH: ['TTHH', '2/3', 'TTHH', '2/3'], THHT: ['TTHH', '2/3', 'TTHH', '2/3'],
+    THTH: ['TTHT', '5/7', 'TTHT', '5/7'], THTT: ['HTHT', '9/14', 'TTHT', '3/5'],
+    TTHH: ['TTTH', '2/3', 'HTTH', '7/12'], TTHT: ['TTTH', '2/3', 'HTTH', '7/12'],
+    TTTH: ['HTTT', '7/8', 'HTTT', '7/8'], TTTT: ['HTTT', '15/16', 'HTTT', '15/16']
+  }
+};
+
+/* =========================================================
+   Small helpers
+   ========================================================= */
+const opp = f => (f === 'H' ? 'T' : 'H');
+const isRun = s => !!s && s === s[0].repeat(s.length);
+function patternClass(s) {
+  const runs = s.match(/H+|T+/g).map(run => run.length);
+  if (runs.length === 1) return 'run';
+  const longest = Math.max(...runs);
+  if (longest === 1) return 'alternating';
+  if (longest === 2) return 'paired';
+  return 'clustered';
+}
+const fmtPct = v => (v * 100).toFixed(1) + '%';
+const coin = (f, size) =>
+  `<span class="coin ${f === 'H' ? 'h' : 't'}${size ? ' ' + size : ''}">${f}</span>`;
+const coins = (seq, size) =>
+  `<span class="coins">${[...seq].map(f => coin(f, size)).join('')}</span>`;
+const diceIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r=".8" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r=".8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r=".8" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r=".8" fill="currentColor" stroke="none"/></svg>`;
+
+function gen(n) {
+  let out = [''];
+  for (let i = 0; i < n; i++) {
+    const next = [];
+    for (const s of out) next.push(s + 'H', s + 'T');
+    out = next;
+  }
+  return out;
+}
+
+/* =========================================================
+   Exact odds
+   Conway's correlation / leading-number formula. It is
+   equivalent to solving the flip-history Markov chain, but
+   O(n^2) per matchup, which keeps 6-flip mode instant.
+   ========================================================= */
+function correlation(a, b) {
+  const n = a.length;
+  let value = 0;
+  for (let k = 1; k <= n; k++) {
+    if (a.slice(n - k) === b.slice(0, k)) value += 2 ** k;
+  }
+  return value;
+}
+
+function solve(p1, p2) {
+  if (p1 === p2) return 0;   // identical patterns: tie goes to P1 in the simulator
+  const aa = correlation(p1, p1);
+  const ab = correlation(p1, p2);
+  const bb = correlation(p2, p2);
+  const ba = correlation(p2, p1);
+  return (aa - ab) / ((aa - ab) + (bb - ba));
+}
+
+/* Decimal -> reduced fraction (odds here have small denominators). */
+function toFrac(x, maxDen = 4096) {
+  let h1 = 1, h0 = 0, k1 = 0, k0 = 1, b = x;
+  for (let i = 0; i < 50; i++) {
+    const a = Math.floor(b);
+    const h2 = a * h1 + h0;
+    const k2 = a * k1 + k0;
+    h0 = h1; h1 = h2;
+    k0 = k1; k1 = k2;
+    if (k1 > maxDen || Math.abs(h1 / k1 - x) < 1e-12) return [h1, k1];
+    const rem = b - a;
+    if (rem < 1e-15) return [h1, k1];
+    b = 1 / rem;
+  }
+  return [h1, k1];
+}
+
+const _solveCache = new Map();
+function winProb(p1, p2) {
+  if (p1 === p2) return 0;   // identical patterns: simulator resolves the tie to P1
+  const key = p1 + '|' + p2;
+  let v = _solveCache.get(key);
+  if (v === undefined) {
+    v = solve(p1, p2);
+    _solveCache.set(key, v);
+    _solveCache.set(p2 + '|' + p1, 1 - v);   // same-length patterns can't tie
+  }
+  return v;
+}
+
+function oddsFor(p1, p2) {
+  const v = winProb(p1, p2);
+  return { p1v: 1 - v, p2v: v, p1: toFrac(1 - v), p2: toFrac(v) };
+}
+
+/* =========================================================
+   Exact three-player odds
+   The two-player formula generalises through the same
+   gambling-team argument. With patterns A, B, C, let Cij be
+   the Conway correlation of Ai's suffix with Aj's prefix.
+   If pi is the chance pattern i wins and T is the expected
+   game length, optional stopping gives, for every j,
+       sum_i pi * Cij = E[T].
+   Subtracting the j=1 equation from j=2 and j=3, together
+   with p1+p2+p3=1, is a 3x3 linear system. This is exactly
+   the absorbing-chain answer, without building the chain.
+   ========================================================= */
+const _engine3 = new Map();
+
+function buildEngine3(n) {
+  const seqs = GAME_DATA[n];
+  const N = seqs.length;
+  const index = new Map(seqs.map((s, i) => [s, i]));
+  const corr = new Int32Array(N * N);
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) corr[i * N + j] = correlation(seqs[i], seqs[j]);
+  }
+  return {
+    n, seqs, N, index, corr,
+    p3BestCache: new Map(),
+    p2BestCache: new Map(),
+    p3WorstCache: new Map(),
+    p2WorstCache: new Map()
+  };
+}
+
+function engine3(n) {
+  let e = _engine3.get(n);
+  if (!e) { e = buildEngine3(n); _engine3.set(n, e); }
+  return e;
+}
+
+/* Gaussian elimination with partial pivoting. Small and exact enough here. */
+function solve3x3(m, r) {
+  const a = [
+    [m[0][0], m[0][1], m[0][2], r[0]],
+    [m[1][0], m[1][1], m[1][2], r[1]],
+    [m[2][0], m[2][1], m[2][2], r[2]]
+  ];
+  for (let col = 0; col < 3; col++) {
+    let piv = col;
+    for (let i = col + 1; i < 3; i++) {
+      if (Math.abs(a[i][col]) > Math.abs(a[piv][col])) piv = i;
+    }
+    if (piv !== col) { const t = a[col]; a[col] = a[piv]; a[piv] = t; }
+    const d = a[col][col];
+    if (Math.abs(d) < 1e-14) return null;
+    for (let j = col; j < 4; j++) a[col][j] /= d;
+    for (let i = 0; i < 3; i++) {
+      if (i === col) continue;
+      const f = a[i][col];
+      if (!f) continue;
+      for (let j = col; j < 4; j++) a[i][j] -= f * a[col][j];
+    }
+  }
+  return [a[0][3], a[1][3], a[2][3]];
+}
+
+function probs3At(E, i, j, k) {
+  const N = E.N, C = E.corr;
+  const ii = C[i * N + i], ji = C[j * N + i], ki = C[k * N + i];
+  const m = [
+    [1, 1, 1],
+    [C[i * N + j] - ii, C[j * N + j] - ji, C[k * N + j] - ki],
+    [C[i * N + k] - ii, C[j * N + k] - ji, C[k * N + k] - ki]
+  ];
+  const p = solve3x3(m, [1, 0, 0]);
+  if (!p) return [1 / 3, 1 / 3, 1 / 3];
+  // Clean tiny floating-point noise; genuine probabilities are well inside [0,1].
+  for (let q = 0; q < 3; q++) {
+    if (p[q] < 0 && p[q] > -1e-9) p[q] = 0;
+    if (p[q] > 1 && p[q] < 1 + 1e-9) p[q] = 1;
+  }
+  return p;
+}
+
+function p3BestFor(E, i, j) {
+  const key = i * E.N + j;
+  let hit = E.p3BestCache.get(key);
+  if (hit) return hit;
+  let best = -1, bp = -1, bprobs = null;
+  for (let k = 0; k < E.N; k++) {
+    if (k === i || k === j) continue;
+    const p = probs3At(E, i, j, k);
+    if (p[2] > bp + 1e-12) { bp = p[2]; best = k; bprobs = p; }
+  }
+  hit = { k: best, p3: bp, probs: bprobs };
+  E.p3BestCache.set(key, hit);
+  return hit;
+}
+
+function p2BestFor(E, i) {
+  let hit = E.p2BestCache.get(i);
+  if (hit) return hit;
+  let best = -1, bp = -1, bprobs = null, b3 = -1;
+  for (let j = 0; j < E.N; j++) {
+    if (j === i) continue;
+    const r3 = p3BestFor(E, i, j);
+    if (r3.probs[1] > bp + 1e-12) {
+      bp = r3.probs[1]; best = j; b3 = r3.k; bprobs = r3.probs;
+    }
+  }
+  hit = { j: best, k: b3, p2: bp, probs: bprobs };
+  E.p2BestCache.set(i, hit);
+  return hit;
+}
+
+/* Misère / lose-on-purpose responses: each player minimizes its own win. */
+function p3WorstFor(E, i, j) {
+  const key = i * E.N + j;
+  let hit = E.p3WorstCache.get(key);
+  if (hit) return hit;
+  let worst = -1, wp = Infinity, wprobs = null;
+  for (let k = 0; k < E.N; k++) {
+    if (k === i || k === j) continue;
+    const p = probs3At(E, i, j, k);
+    if (p[2] < wp - 1e-12) { wp = p[2]; worst = k; wprobs = p; }
+  }
+  hit = { k: worst, p3: wp, probs: wprobs };
+  E.p3WorstCache.set(key, hit);
+  return hit;
+}
+
+function p2WorstFor(E, i) {
+  let hit = E.p2WorstCache.get(i);
+  if (hit) return hit;
+  let worst = -1, wp = Infinity, wprobs = null, w3 = -1;
+  for (let j = 0; j < E.N; j++) {
+    if (j === i) continue;
+    const r3 = p3WorstFor(E, i, j);
+    if (r3.probs[1] < wp - 1e-12) {
+      wp = r3.probs[1]; worst = j; w3 = r3.k; wprobs = r3.probs;
+    }
+  }
+  hit = { j: worst, k: w3, p2: wp, probs: wprobs };
+  E.p2WorstCache.set(i, hit);
+  return hit;
+}
+
+function tripleProbs(p1, p2, p3) {
+  const E = engine3(p1.length);
+  const i = E.index.get(p1), j = E.index.get(p2), k = E.index.get(p3);
+  if (i === undefined || j === undefined || k === undefined || i === j || i === k || j === k) {
+    return [1 / 3, 1 / 3, 1 / 3];
+  }
+  return probs3At(E, i, j, k);
+}
+
+function tripleOdds(p1, p2, p3) {
+  const v = tripleProbs(p1, p2, p3);
+  return {
+    values: v,
+    fracs: v.map(x => toFrac(x)),
+    p1v: v[0], p2v: v[1], p3v: v[2],
+    p1: toFrac(v[0]), p2: toFrac(v[1]), p3: toFrac(v[2])
+  };
+}
+
+/* Full backward induction for one Player 1 anchor. */
+function equilibriumFor(p1, intent = 'best') {
+  const E = engine3(p1.length);
+  const i = E.index.get(p1);
+  const r2 = intent === 'worst' ? p2WorstFor(E, i) : p2BestFor(E, i);
+  return {
+    p2: E.seqs[r2.j],
+    p3: E.seqs[r2.k],
+    probs: r2.probs,
+    p2best: r2
+  };
+}
+
+function p3Response(p1, p2, intent = 'best') {
+  const E = engine3(p1.length);
+  const i = E.index.get(p1), j = E.index.get(p2);
+  const r3 = intent === 'worst' ? p3WorstFor(E, i, j) : p3BestFor(E, i, j);
+  return { p3: E.seqs[r3.k], probs: r3.probs };
+}
+
+/* =========================================================
+   Rules
+   ========================================================= */
+function ruleFor(p1, c) {
+  const n = p1.length;
+  const tail = p1.slice(0, n - 1);
+  const def = opp(p1[1]) + tail;   // opposite of #2, then the first n-1 flips
+  const ex1 = p1[0] + tail;        // same as #1, then the first n-1 flips
+  const ex2 = opp(p1[0]) + tail;   // opposite of #1, then the first n-1 flips
+
+  let type;
+  if (n >= 5) type = c === ex1 ? 'same' : c === ex2 ? 'opposite' : 'custom';
+  else if (n === 3) type = c === def ? 'default' : 'custom';
+  else type = c === def ? 'default' : c === ex1 ? 'exception1' : c === ex2 ? 'exception2' : 'custom';
+
+  const labels = [];
+  labels.push(
+    type === 'default' ? 'Opp of P1 #2'
+      : type === 'same' ? 'P1 #1 (same)'
+      : type === 'exception1' ? 'P1 #1 (same)'
+      : type === 'exception2' || type === 'opposite' ? 'Opp of P1 #1'
+      : 'Optimal pick'
+  );
+  for (let j = 1; j < n; j++) {
+    labels.push(
+      c[j] === p1[j - 1] ? `P1 #${j}`
+        : c[j] === opp(p1[j - 1]) ? `Opp of P1 #${j}`
+        : 'Custom'
+    );
+  }
+
+  const titles = {
+    default: n === 3 ? 'The 3-flip rule' : 'Default rule',
+    exception1: 'Exception 1 — same first flip',
+    exception2: 'Exception 2 — opposite first flip',
+    same: `Same first + copy ${n - 1}`,
+    opposite: `Opposite first + copy ${n - 1}`,
+    custom: 'Custom counter'
+  };
+  const words = { 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
+  const notes = {
+    default: `Opposite of Player 1's second flip, then their first ${words[n - 1] || n - 1} flips.`,
+    exception1: "Player 1 starts with a double (HHT… or TTH…). Repeat that first flip, then copy Player 1's first three flips.",
+    exception2: "Player 1 is HTHH or THTT. Oppose Player 1's first flip, then copy their first three flips.",
+    same: `Same leading flip as Player 1, then repeat their first ${words[n - 1] || n - 1} flips.`,
+    opposite: `Opposite leading flip to Player 1, then repeat their first ${words[n - 1] || n - 1} flips.`,
+    custom: 'Not one of the standard rules — this counter was picked by hand.'
+  };
+  return { type, labels, title: titles[type], note: notes[type] };
+}
+
+function worstRuleFor(p1, c) {
+  const type = patternClass(c);
+  const titles = {
+    run: 'Constant-run strategy',
+    alternating: 'Alternating exception',
+    paired: 'Paired-pattern exception',
+    clustered: 'Clustered-run exception'
+  };
+  const short = { run: 'Constant run', alternating: 'Alternating', paired: 'Paired', clustered: 'Clustered' };
+  const notes = {
+    run: isRun(p1)
+      ? 'Player 1 is constant, so the opposite run is the worst distinct choice.'
+      : "Constant runs maximize self-overlap. Matching Player 1's last flip is worst here.",
+    alternating: 'No consecutive flips match. This alternating overlap is worse for Player 2 than either constant run.',
+    paired: 'Repeats only in pairs, with no run of three. This paired overlap beats both constant runs.',
+    clustered: 'Contains a run of three or more plus interruptions. This clustered pattern is the exact worst distinct choice.'
+  };
+  return { type, title: titles[type], short: short[type], note: notes[type] };
+}
+
+const _analysis = new Map();
+function analyze(p1) {
+  let a = _analysis.get(p1);
+  if (a) return a;
+  const n = p1.length;
+  let best = null, bp = -1;
+  let worst = null, wp = Infinity;
+  for (const c of gen(n)) {
+    const p = winProb(p1, c);
+    if (p > bp + 1e-12) { bp = p; best = c; }
+    if (c !== p1) {
+      const better = p < wp - 1e-12;
+      const preferRun = worst !== null && Math.abs(p - wp) <= 1e-12 && isRun(c) && !isRun(worst);
+      if (better || preferRun) { wp = p; worst = c; }
+    }
+  }
+  const def = opp(p1[1]) + p1.slice(0, n - 1);
+  a = {
+    p1, n, best,
+    bestFrac: toFrac(bp),
+    def,
+    defFrac: toFrac(winProb(p1, def)),
+    rule: ruleFor(p1, best),
+    worst,
+    worstFrac: toFrac(wp),
+    worstRule: worstRuleFor(p1, worst)
+  };
+  _analysis.set(p1, a);
+  return a;
+}
+
+/* =========================================================
+   State
+   ========================================================= */
+const state = {
+  players: 2,
+  mode: CONFIG.defaultMode,
+  p1: 'H'.repeat(CONFIG.defaultMode),
+  counterMode: 'best',
+  useOptimal: true,
+  p2Override: null,
+  p3Override: null,
+  selectedPlayer: 1,
+  showCombos: false,
+  sort: { key: 'p1', dir: 1 },
+  filter: 'all',
+  showAllMatchups: true,
+  showRateComparison: false,
+  showRateComparison3: false,
+  scores: { p1: 0, p2: 0, p3: 0, games: 0 },
+  hist: { p1: {}, p2: {}, p3: {} },
+  histView: 1,
+  tape: '',
+  over: true,
+  lastResult: null,
+  saved2p: null,
+  notice: ''
+};
+
+const ready = () => state.p1.length === state.mode;
+
+function autoInfo(p1) {
+  const a = analyze(p1);
+  return state.counterMode === 'worst'
+    ? { counter: a.worst, frac: a.worstFrac, rule: a.worstRule }
+    : { counter: a.best, frac: a.bestFrac, rule: a.rule };
+}
+
+function currentP2() {
+  if (!ready()) return '';
+  if (state.players === 3) {
+    const eq = equilibriumFor(state.p1, state.counterMode);
+    if (state.useOptimal) return eq.p2;
+    return state.p2Override && state.p2Override.length === state.mode ? state.p2Override : eq.p2;
+  }
+  const auto = autoInfo(state.p1);
+  if (state.useOptimal) return auto.counter;
+  return state.p2Override && state.p2Override.length === state.mode ? state.p2Override : auto.counter;
+}
+
+function currentP3() {
+  if (state.players !== 3 || !ready()) return '';
+  const p2 = currentP2();
+  const auto = p3Response(state.p1, p2, state.counterMode).p3;
+  if (state.useOptimal) return auto;
+  return state.p3Override && state.p3Override.length === state.mode ? state.p3Override : auto;
+}
+
+function pickDistinct(exclude) {
+  const choices = GAME_DATA[state.mode].filter(seq => !exclude.includes(seq));
+  return choices[Math.floor(Math.random() * choices.length)] || GAME_DATA[state.mode][0];
+}
+
+/* =========================================================
+   DOM handles
+   ========================================================= */
+const el = {
+  result: document.getElementById('result'),
+  filters: document.getElementById('filters'),
+  matrix: document.getElementById('matrix'),
+  simMatch: document.getElementById('simMatch'),
+  score: document.getElementById('score'),
+  hist: document.getElementById('hist'),
+  tape: document.getElementById('tape'),
+  progress: document.getElementById('progress'),
+  status: document.getElementById('status'),
+  flipSelect: document.getElementById('flipSelect'),
+  modeSwitch: document.getElementById('modeSwitch'),
+  playerSwitch: document.getElementById('playerSwitch'),
+  intentSwitch3: document.getElementById('intentSwitch3'),
+  brandSub: document.getElementById('brandSub'),
+  foot: document.getElementById('foot'),
+  infoTabs: document.getElementById('infoTabs'),
+  themeBtn: document.getElementById('themeBtn'),
+  infoBtn: document.getElementById('infoBtn'),
+  infoDrawer: document.getElementById('infoDrawer'),
+  infoBackdrop: document.getElementById('infoBackdrop'),
+  infoClose: document.getElementById('infoClose'),
+  bestInfo: document.getElementById('bestInfo'),
+  worstInfo: document.getElementById('worstInfo'),
+  refPanel: document.getElementById('refPanel')
+};
+
+const FOOT_2P = el.foot.innerHTML;
+const FOOT_3P = `
+  Three-player odds are exact, not sampled: each triple is solved from the
+  generalized Conway overlap correlations as a small linear system — equivalent
+  to an absorbing Markov chain over the prefixes of the three sequences.
+  At 6 flips that covers 64 sequences and 41,664 distinct three-sequence sets.
+  In <b>W</b> mode Players 2 and 3 try to win; in <b>L</b> mode they try to lose.
+  Player 3 responds to the current P1 and P2, and Player 2's counter anticipates
+  that response. Everything is still driven by <code>GAME_DATA</code>.
+`;
+
+function syncModeChrome() {
+  const three = state.players === 3;
+  document.body.classList.toggle('three-p', three);
+  el.brandSub.textContent = three ? 'Three-player equilibrium lookup and odds' : 'Counter-strategy lookup and odds';
+  el.foot.innerHTML = three ? FOOT_3P : FOOT_2P;
+  document.title = three ? "Penney's Game — 3-Player Equilibrium" : "Penney's Game — Counter Lookup";
+
+  [...el.playerSwitch.querySelectorAll('[data-player]')].forEach(btn => {
+    const label = `Maximize Player ${btn.dataset.player}'s win chance`;
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  });
+  el.playerSwitch.setAttribute('aria-label', 'Optimize for player');
+
+  const tabs = [...el.infoTabs.querySelectorAll('[data-tab]')];
+  tabs.forEach(tab => {
+    const isThree = tab.dataset.tab.endsWith('3');
+    tab.hidden = three ? !isThree : isThree;
+  });
+  const visible = tabs.filter(tab => !tab.hidden);
+  el.infoTabs.style.gridTemplateColumns = `repeat(${visible.length}, minmax(0, 1fr))`;
+  if (!visible.some(tab => tab.classList.contains('on'))) {
+    setInfoTab(visible[0].dataset.tab);
+  }
+}
+
+/* =========================================================
+   Rendering
+   ========================================================= */
+function renderAll() {
+  renderTopControls();
+  renderResult();
+  renderFilters();
+  renderTable();
+  renderSim();
+}
+
+function renderTopControls() {
+  el.flipSelect.value = String(state.mode);
+  [...el.modeSwitch.querySelectorAll('button')].forEach(b => {
+    const active = Number(b.dataset.players) === state.players;
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  const three = state.players === 3;
+  el.playerSwitch.hidden = three;
+  el.intentSwitch3.hidden = !three;
+
+  [...el.playerSwitch.querySelectorAll('button')].forEach(b => {
+    const active = (b.dataset.player === '1') === (state.counterMode === 'worst');
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  [...el.intentSwitch3.querySelectorAll('button')].forEach(b => {
+    const active = (b.dataset.intent === 'best') === (state.counterMode === 'best');
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function labelClass(label) {
+  if (label.startsWith('Opp')) return 'lab-opp';
+  if (label.includes('same')) return 'lab-same';
+  return '';
+}
+
+function comboGrid() {
+  const textMode = state.mode >= 5;
+  return `<div class="quick${textMode ? ' text' : ''} combo-grid">
+    ${GAME_DATA[state.mode].map(seq => {
+      const mini = textMode
+        ? `<span class="seq-text">${[...seq].map(f => `<span class="${f === 'H' ? 'h' : 't'}">${f}</span>`).join('')}</span>`
+        : [...seq].map(f => coin(f, 'xs')).join('');
+      return `<button class="quick-btn${seq === state.p1 ? ' on' : ''}" data-act="combo" data-seq="${seq}">${mini}</button>`;
+    }).join('')}
+  </div>`;
+}
+
+function comboGrid3(player) {
+  const textMode = state.mode >= 5;
+  const p2 = currentP2(), p3 = currentP3();
+  const held = [];
+  if (player !== 1) held.push(state.p1);
+  if (player === 2) held.push(p3);
+  else if (player === 3) held.push(p2);
+  else if (!state.useOptimal) held.push(p2, p3);
+  const current = player === 1 ? state.p1 : player === 2 ? p2 : p3;
+  return `<div class="quick${textMode ? ' text' : ''} combo-grid">
+    ${GAME_DATA[state.mode].map(seq => {
+      const mini = textMode
+        ? `<span class="seq-text">${[...seq].map(f => `<span class="${f === 'H' ? 'h' : 't'}">${f}</span>`).join('')}</span>`
+        : [...seq].map(f => coin(f, 'xs')).join('');
+      const blocked = seq !== current && held.includes(seq);
+      return `<button class="quick-btn${seq === current ? ' on' : ''}" data-act="combo3" data-player="${player}" data-seq="${seq}" ${blocked ? 'disabled title="Already chosen by another player"' : ''}>${mini}</button>`;
+    }).join('')}
+  </div>`;
+}
+
+function seqCard3(player, seq, selected) {
+  const auto = player === 1 ? true : state.useOptimal;
+  const badge = player === 1 ? ''
+    : `<span class="auto-badge${auto ? '' : ' custom'}">${auto ? 'auto' : 'custom'}</span>`;
+  const dice = selected
+    ? `<button class="dice-btn" data-act="dice-p${player}" aria-label="Pick a random Player ${player} sequence" title="Random Player ${player}">${diceIcon}</button>`
+    : '';
+  const editCoins = [...seq].map((f, i) =>
+    `<button class="coin ${f === 'H' ? 'h' : 't'} edit-coin" data-act="p${player}face" data-i="${i}" title="Click to flip this coin">${f}</button>`
+  ).join('');
+  return `<div class="sequence-card${selected ? ' selected' : ''}" data-act="select-player" data-player="${player}" role="button" tabindex="0" aria-pressed="${selected}">
+    <span class="cap"><i class="pdot p${player}"></i>Player ${player} ${badge}</span>
+    ${dice}
+    <span class="edit-coins">${editCoins}</span>
+    <span class="edit-hint">${selected ? 'Click a coin to flip it' : 'Click to select'}</span>
+  </div>`;
+}
+
+function triOddsHTML(o) {
+  const rows = [1, 2, 3].map(player => {
+    const v = o.values[player - 1];
+    const f = o.fracs[player - 1];
+    return `<div class="tri-row p${player}">
+      <span class="tri-who"><i class="pdot p${player}"></i>Player ${player}</span>
+      <div class="bar" title="Exact ${f[0]}/${f[1]}"><i style="width:${(v * 100).toFixed(2)}%"></i></div>
+      <span class="tri-pct" title="Exact ${f[0]}/${f[1]}">${fmtPct(v)}</span>
+    </div>`;
+  }).join('');
+  return `<div class="tri-odds">
+    <div class="tri-odds-cap"><b>Exact win chance</b><span>hover a bar for its exact fraction</span></div>
+    ${rows}
+    <p class="tw-note">${state.counterMode === 'worst'
+      ? 'L mode: everyone is trying to lose, so lower win chances are better.'
+      : 'W mode: everyone is trying to win, so higher win chances are better.'}</p>
+  </div>`;
+}
+
+function renderResult3() {
+  if (!ready()) {
+    el.result.innerHTML =
+      `<p class="placeholder">Pick ${state.mode} flips to see the three-player matchup.</p>`;
+    return;
+  }
+
+  const p1 = state.p1, p2 = currentP2(), p3 = currentP3();
+  const worstMode = state.counterMode === 'worst';
+  const eq = equilibriumFor(p1, state.counterMode);
+  const onPath = p2 === eq.p2 && p3 === eq.p3;
+  const o = tripleOdds(p1, p2, p3);
+  const selected = state.selectedPlayer;
+  const notice = state.notice ? `<p class="notice">${state.notice}</p>` : '';
+
+  el.result.innerHTML = `
+    <div class="sequence-editor three${state.mode === 6 ? ' six' : ''}">
+      ${seqCard3(1, p1, selected === 1)}
+      <span class="matchup-vs">vs</span>
+      ${seqCard3(2, p2, selected === 2)}
+      <span class="matchup-vs">vs</span>
+      ${seqCard3(3, p3, selected === 3)}
+    </div>
+
+    ${notice}
+
+    ${selected ? `
+      <label class="combo-toggle">
+        <input type="checkbox" id="comboToggle" ${state.showCombos ? 'checked' : ''}>
+        Show all Player ${selected} combinations
+      </label>
+      ${state.showCombos ? comboGrid3(selected) : ''}
+    ` : ''}
+
+    ${triOddsHTML(o)}
+
+    <div class="rule">
+      <div class="rule-head">
+        <span class="pill ${onPath ? 'spne' : 'custom'}">${onPath
+          ? (worstMode ? 'Worst-counter path' : 'Subgame-perfect path')
+          : 'Custom off-path matchup'}</span>
+        ${onPath ? '<span class="boost">P2 anticipates P3</span>' : ''}
+      </div>
+      <p class="rule-note">${onPath
+        ? (worstMode
+          ? "Everyone is trying to lose. Player 3 picks the response that minimizes its own win chance; Player 2's counter anticipates that answer."
+          : "Everyone is trying to win. Player 3 picks its best response; Player 2's counter anticipates that answer.")
+        : `This triple is off the automatic ${worstMode ? 'worst-counter' : 'best-counter'} path. Re-check Use the ${worstMode ? 'worst' : 'best'} counter to restore the automatic pair.`}</p>
+    </div>
+
+    <label class="opt">
+      <input type="checkbox" id="optToggle3" ${state.useOptimal ? 'checked' : ''}>
+      Use the ${worstMode ? 'worst' : 'best'} counter
+      ${state.useOptimal ? '' : '<span style="color:var(--faint)">— click a Player 2 or 3 coin to adjust them</span>'}
+    </label>
+  `;
+}
+
+function renderResult() {
+  if (state.players === 3) { renderResult3(); return; }
+  if (!ready()) {
+    el.result.innerHTML =
+      `<p class="placeholder">Pick ${state.mode} flips to see your counter and odds.</p>`;
+    return;
+  }
+
+  const a = analyze(state.p1);
+  const p2 = currentP2();
+  const o = oddsFor(state.p1, p2);
+  const worstMode = state.counterMode === 'worst';
+  const defP = a.defFrac[0] / a.defFrac[1];
+  const diff = o.p2v - defP;
+
+  const p1coins = [...state.p1].map((f, i) =>
+    `<button class="coin ${f === 'H' ? 'h' : 't'} edit-coin" data-act="p1face" data-i="${i}" title="Click to flip this coin">${f}</button>`
+  ).join('');
+  const p2coins = [...p2].map((f, i) =>
+    `<button class="coin ${f === 'H' ? 'h' : 't'} edit-coin" data-act="p2face" data-i="${i}" title="Click to flip this coin — switches to a custom counter">${f}</button>`
+  ).join('');
+
+  const boost = (!worstMode && state.mode === 4 && diff > 0.0005)
+    ? `<span class="boost">+${(diff * 100).toFixed(1)} pts over the simple trick (${fmtPct(defP)})</span>`
+    : '';
+
+  const r = worstMode
+    ? (state.useOptimal
+      ? a.worstRule
+      : { type: 'custom', title: 'Custom counter', note: 'Hand-picked counter while worst-counter mode is active.' })
+    : ruleFor(state.p1, p2);
+
+  const ruleBody = worstMode
+    ? `<p class="rule-note">${r.note}</p>`
+    : `<div class="chips">
+         ${[...p2].map((f, i) =>
+           `<div class="chip">
+              <span class="chip-lab ${labelClass(r.labels[i])}">${r.labels[i]}</span>
+              ${coin(f, 'sm')}
+            </div>`).join('')}
+       </div>
+       <p class="rule-note">${r.note}</p>`;
+
+  const compare = worstMode
+    ? worstCompare(state.p1, p2)
+    : (state.mode >= 5 ? prefixCompare(state.p1, p2) : '');
+
+  const mainV = worstMode ? o.p1v : o.p2v;
+  const mainFrac = worstMode ? o.p1 : o.p2;
+  const mainLabel = worstMode ? "Player 1's chance" : "Player 2's chance";
+  const p1Selected = state.selectedPlayer === 1;
+
+  el.result.innerHTML = `
+    <div class="sequence-editor">
+      <div class="sequence-card${p1Selected ? ' selected' : ''}" data-act="select-player" data-player="1" role="button" tabindex="0" aria-pressed="${p1Selected}">
+        <span class="cap">Player 1</span>
+        ${p1Selected ? `<button class="dice-btn" data-act="dice-p1" aria-label="Pick a random Player 1 sequence" title="Random Player 1">${diceIcon}</button>` : ''}
+        <span class="edit-coins">${p1coins}</span>
+        <span class="edit-hint">${p1Selected ? 'Click a coin to flip it' : 'Click to select'}</span>
+      </div>
+      <span class="matchup-vs">vs</span>
+      <div class="sequence-card${!p1Selected ? ' selected' : ''}" data-act="select-player" data-player="2" role="button" tabindex="0" aria-pressed="${!p1Selected}">
+        <span class="cap">Player 2</span>
+        ${!p1Selected ? `<button class="dice-btn" data-act="dice-p2" aria-label="Pick a random Player 2 sequence" title="Random Player 2">${diceIcon}</button>` : ''}
+        <span class="edit-coins">${p2coins}</span>
+        <span class="edit-hint">${!p1Selected ? 'Click a coin to flip it' : 'Click to select'}</span>
+      </div>
+    </div>
+
+    ${p1Selected ? `
+      <label class="combo-toggle">
+        <input type="checkbox" id="comboToggle" ${state.showCombos ? 'checked' : ''}>
+        Show all Player 1 combinations
+      </label>
+      ${state.showCombos ? comboGrid() : ''}
+    ` : ''}
+
+    <div class="odds">
+      <span class="odds-num">${fmtPct(mainV)}</span>
+      <span class="odds-frac">${mainFrac[0]}/${mainFrac[1]}</span>
+      <span class="odds-cap">${mainLabel}</span>
+    </div>
+
+    <div class="rule">
+      <div class="rule-head">
+        <span class="pill ${r.type}">${r.title}</span>
+        ${boost}
+      </div>
+      ${ruleBody}
+    </div>
+
+    ${compare}
+
+    <label class="opt">
+      <input type="checkbox" id="optToggle" ${state.useOptimal ? 'checked' : ''}>
+      Use the ${worstMode ? 'worst' : 'best'} counter
+      ${state.useOptimal ? '' : '<span style="color:var(--faint)">— click a Player 2 coin to adjust it</span>'}
+    </label>
+  `;
+}
+
+const _prefixStats = new Map();
+function prefixStats(n) {
+  if (_prefixStats.has(n)) return _prefixStats.get(n);
+  let same = 0, opposite = 0;
+  for (const p1 of GAME_DATA[n]) {
+    const a = analyze(p1);
+    if (a.best[0] === p1[0]) same++; else opposite++;
+  }
+  const stats = { same, opposite, total: GAME_DATA[n].length };
+  _prefixStats.set(n, stats);
+  return stats;
+}
+
+function prefixCompare(p1, current) {
+  const n = p1.length;
+  const tail = p1.slice(0, n - 1);
+  const cands = [
+    ['Same first', p1[0] + tail],
+    ['Opposite first', opp(p1[0]) + tail]
+  ];
+  const s = prefixStats(n);
+  return `<div class="compare">
+    <div class="cmp-caption">Only the leading coin changes — same-first wins ${s.same} of ${s.total} matchups, opposite-first wins ${s.opposite}.</div>
+    ${cands.map(([label, seq]) => {
+      const o = oddsFor(p1, seq);
+      return `<button class="cmp${seq === current ? ' on' : ''}" data-act="alt" data-seq="${seq}" title="Use this counter">
+        <span class="cmp-cap">${seq === p1 ? 'Same as P1' : label}</span>
+        <span class="cmp-seq">${[...seq].map(f => coin(f, 'xs')).join('')}</span>
+        <span class="cmp-pct">${fmtPct(o.p2v)}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+}
+
+const _worstStats = new Map();
+function worstModeStats(n) {
+  if (_worstStats.has(n)) return _worstStats.get(n);
+  const counts = { run: 0, alternating: 0, paired: 0, clustered: 0, total: GAME_DATA[n].length };
+  for (const p1 of GAME_DATA[n]) counts[analyze(p1).worstRule.type]++;
+  _worstStats.set(n, counts);
+  return counts;
+}
+
+function bestRunForWorst(p1) {
+  const n = p1.length;
+  const cands = ['H'.repeat(n), 'T'.repeat(n)].filter(c => c !== p1);
+  let counter = cands[0], p = winProb(p1, counter);
+  for (const c of cands.slice(1)) {
+    const q = winProb(p1, c);
+    if (q < p) { p = q; counter = c; }
+  }
+  return { counter, p, frac: toFrac(p) };
+}
+
+function worstCompare(p1, current) {
+  const a = analyze(p1);
+  const n = p1.length;
+  let rows;
+
+  if (a.worstRule.type === 'run') {
+    rows = ['H'.repeat(n), 'T'.repeat(n)]
+      .filter(c => c !== p1)
+      .map(c => ({
+        label: isRun(p1) ? 'Opposite run' : (c[0] === 'H' ? 'All heads' : 'All tails'),
+        seq: c,
+        p: winProb(p1, c)
+      }));
+  } else {
+    const run = bestRunForWorst(p1);
+    rows = [
+      { label: 'Best run', seq: run.counter, p: run.p },
+      { label: a.worstRule.short, seq: a.worst, p: a.worstFrac[0] / a.worstFrac[1] }
+    ];
+  }
+
+  const s = worstModeStats(state.mode);
+  const exceptions = s.total - s.run;
+  const caption = exceptions === 0
+    ? `Worst distinct counter · P1 win % · constant-run strategy covers all ${s.total} matchups.`
+    : `Worst distinct counter · P1 win % · constant-run strategy covers ${s.run} of ${s.total}; ${exceptions} need an exception.`;
+
+  return `<div class="compare">
+    <div class="cmp-caption">${caption}</div>
+    ${rows.map(row => `<button class="cmp${row.seq === current ? ' on' : ''}" data-act="alt" data-seq="${row.seq}" title="Use this counter">
+      <span class="cmp-cap">${row.label}</span>
+      <span class="cmp-seq">${[...row.seq].map(f => coin(f, 'xs')).join('')}</span>
+      <span class="cmp-pct">${fmtPct(1 - row.p)}</span>
+    </button>`).join('')}
+  </div>`;
+}
+
+function filterOptions() {
+  if (state.mode === 3) return [['all', 'All']];
+  if (state.counterMode === 'worst') {
+    const s = worstModeStats(state.mode);
+    const opts = [
+      ['all', 'All'], ['run', `Constant ${s.run}`],
+      ['alternating', `Alternating ${s.alternating}`],
+      ['paired', `Paired ${s.paired}`]
+    ];
+    if (state.mode >= 5) opts.push(['clustered', `Clustered ${s.clustered}`]);
+    return opts;
+  }
+  if (state.mode === 4) {
+    return [['all', 'All'], ['default', 'Default'], ['exception1', 'Same first'], ['exception2', 'Opposite first']];
+  }
+  if (state.mode >= 5) {
+    return [['all', 'All'], ['same', 'Same first'], ['opposite', 'Opposite first']];
+  }
+  return [];
+}
+
+function renderFilters() {
+  if (state.players === 3) {
+    if (!state.showAllMatchups) {
+      el.filters.innerHTML = '<span class="table-mode">Selected anchor · automatic responses</span>';
+      return;
+    }
+    const opts = filterOptions();
+    const tip = `Filter rows by the 2P ${state.counterMode === 'worst' ? 'worst' : 'best'} counter rule`;
+    el.filters.innerHTML = '<span class="filter-prefix">2P rule</span>' + opts.map(([k, label]) =>
+      `<button class="filter${state.filter === k ? ' on' : ''}" data-act="filter" data-filter="${k}" title="${tip}">${label}</button>`
+    ).join('');
+    return;
+  }
+  if (!state.showAllMatchups) {
+    el.filters.innerHTML = (!state.useOptimal && ready())
+      ? '<span class="win-legend"><i class="custom"></i>Your counter<i class="optimal"></i>Optimal</span>'
+      : '<span class="table-mode">Selected matchup</span>';
+    return;
+  }
+  if (!state.useOptimal && ready()) {
+    el.filters.innerHTML = '<span class="win-legend"><i class="custom"></i>Your counter<i class="optimal"></i>Optimal</span>';
+    return;
+  }
+  const opts = filterOptions();
+  if (!opts.length || !state.useOptimal) { el.filters.innerHTML = ''; return; }
+  el.filters.innerHTML = opts.map(([k, label]) =>
+    `<button class="filter${state.filter === k ? ' on' : ''}" data-act="filter" data-filter="${k}">${label}</button>`
+  ).join('');
+}
+
+function tableRows() {
+  const customMode = !state.useOptimal && ready();
+  const custom = customMode ? currentP2() : null;
+
+  const sequences = state.showAllMatchups ? GAME_DATA[state.mode] : [state.p1];
+  let rows = sequences.map(p1 => {
+    const a = analyze(p1);
+    const auto = autoInfo(p1);
+    const counter = custom || auto.counter;
+    return { p1, a, auto, counter, o: oddsFor(p1, counter), matchesAuto: counter === auto.counter };
+  });
+
+  if (state.showAllMatchups && !customMode && state.filter !== 'all' && (state.counterMode === 'worst' || state.mode !== 3)) {
+    rows = rows.filter(r => r.auto.rule.type === state.filter);
+  }
+
+  const dir = state.sort.dir;
+  rows.sort((x, y) => {
+    if (state.sort.key === 'p1') return dir * x.p1.localeCompare(y.p1);
+    if (state.sort.key === 'p2') return dir * x.counter.localeCompare(y.counter);
+    return dir * (x.o.p2v - y.o.p2v);
+  });
+  return rows;
+}
+
+function bestRateAlternatives(p1) {
+  const n = p1.length;
+  const entries = [];
+  const add = (label, seq) => {
+    if (seq && seq !== p1 && !entries.some(e => e.seq === seq)) {
+      entries.push({ label, seq, value: winProb(p1, seq) });
+    }
+  };
+  if (n === 4) {
+    const tail = p1.slice(0, 3);
+    add('Default', opp(p1[1]) + tail);
+    add('Same 1st', p1[0] + tail);
+    add('Opp 1st', opp(p1[0]) + tail);
+  } else if (n >= 5) {
+    const tail = p1.slice(0, n - 1);
+    add('Same 1st', p1[0] + tail);
+    add('Opp 1st', opp(p1[0]) + tail);
+  }
+  return entries;
+}
+
+function worstRateAlternatives(p1) {
+  const n = p1.length;
+  const classes = n === 3 ? ['run'] : n === 4 ? ['run', 'alternating', 'paired'] : ['run', 'alternating', 'paired', 'clustered'];
+  const labels = { run: 'Constant', alternating: 'Alternating', paired: 'Paired', clustered: 'Clustered' };
+  const entries = [];
+  for (const cls of classes) {
+    let best = null, value = Infinity;
+    for (const c of GAME_DATA[n]) {
+      if (c === p1 || patternClass(c) !== cls) continue;
+      const p = winProb(p1, c);
+      if (p < value) { value = p; best = c; }
+    }
+    if (best) entries.push({ label: labels[cls], seq: best, value });
+  }
+  return entries;
+}
+
+function rateComparisonHTML(p1, auto, current, customMode) {
+  const entries = [];
+  const autoP = auto.frac[0] / auto.frac[1];
+  if (customMode && current !== auto.counter) {
+    entries.push({ label: 'Custom', value: winProb(p1, current), kind: 'custom' });
+  }
+  entries.push({ label: state.counterMode === 'worst' ? 'Worst' : 'Optimal', value: autoP, kind: 'optimal' });
+
+  const others = state.counterMode === 'worst' ? worstRateAlternatives(p1) : bestRateAlternatives(p1);
+  for (const entry of others) {
+    if (entry.seq === auto.counter || (customMode && entry.seq === current)) continue;
+    entries.push({ ...entry, kind: 'other' });
+  }
+
+  return `<div class="rate-compare">${entries.map(entry => `
+    <div class="rate-row ${entry.kind}">
+      <span class="rate-label">${entry.label}</span>
+      <div class="bar"><i style="width:${(entry.value * 100).toFixed(2)}%"></i><b class="mark"></b></div>
+      <span class="rate-value">${fmtPct(entry.value)}</span>
+    </div>`).join('')}</div>`;
+}
+
+function tableRows3() {
+  const sequences = state.showAllMatchups ? GAME_DATA[state.mode] : [state.p1];
+  let rows = sequences.map(p1 => {
+    const eq = equilibriumFor(p1, state.counterMode);
+    return { p1, p2: eq.p2, p3: eq.p3, probs: eq.probs };
+  });
+  if (state.showAllMatchups && state.filter !== 'all') {
+    rows = rows.filter(r => autoInfo(r.p1).rule.type === state.filter);
+  }
+  const dir = state.sort.dir;
+  const key = ['p1', 'p2', 'p3', 'win'].includes(state.sort.key) ? state.sort.key : 'p1';
+  rows.sort((x, y) => {
+    if (key === 'p1') return dir * x.p1.localeCompare(y.p1);
+    if (key === 'p2') return dir * x.p2.localeCompare(y.p2);
+    if (key === 'p3') return dir * x.p3.localeCompare(y.p3);
+    return dir * (x.probs[0] - y.probs[0]);
+  });
+  return rows;
+}
+
+function seqCell3(seq) {
+  if (state.mode < 5) return coins(seq, 'sm');
+  return `<span class="seq-text">${[...seq].map(f => `<span class="${f === 'H' ? 'h' : 't'}">${f}</span>`).join('')}</span>`;
+}
+
+function triBarHTML(probs, context = '') {
+  const pct = v => (v * 100).toFixed(1) + '%';
+  const title = `${context ? context + ' · ' : ''}Player 1 ${pct(probs[0])} · Player 2 ${pct(probs[1])} · Player 3 ${pct(probs[2])}`;
+  return `<div class="tri-bar" title="${title}">
+      <i class="p1" style="width:${(probs[0] * 100).toFixed(2)}%"></i>
+      <i class="p2" style="width:${(probs[1] * 100).toFixed(2)}%"></i>
+      <i class="p3" style="width:${(probs[2] * 100).toFixed(2)}%"></i>
+    </div>
+    <div class="tri-vals">
+      <span class="p1">${pct(probs[0])}</span>
+      <span class="p2">${pct(probs[1])}</span>
+      <span class="p3">${pct(probs[2])}</span>
+    </div>`;
+}
+
+function twoPlayerRuleLabel(p1) {
+  const a = analyze(p1);
+  if (state.counterMode === 'worst') return a.worstRule.short;
+  if (state.mode === 3) return '';
+  const t = a.rule.type;
+  if (t === 'default') return 'Default';
+  if (t === 'exception1' || t === 'same') return 'Same first';
+  if (t === 'exception2' || t === 'opposite') return 'Opposite first';
+  return '';
+}
+
+function labeledTriBarHTML(probs, label, context = '') {
+  return `<div class="tri-labeled">
+    <div class="bar-label">${label}</div>
+    ${triBarHTML(probs, context)}
+  </div>`;
+}
+
+function altOddsHTML(p1, row) {
+  const two = autoInfo(p1);
+  if (two.counter === row.p2) return '';
+  const worstMode = state.counterMode === 'worst';
+  const resp = p3Response(p1, two.counter, state.counterMode);
+  const alt = tripleOdds(p1, two.counter, resp.p3);
+  const rule = twoPlayerRuleLabel(p1);
+  const label = `${worstMode ? '2P Worst' : '2P Best'}${rule ? `<span class="bl-rule">${rule}</span>` : ''}`;
+  const action = `Load ${two.counter} as Player 2 and ${resp.p3} as Player 3`;
+  return `<div class="alt-tri" data-act="alt3" data-p1="${p1}" data-p2="${two.counter}" data-p3="${resp.p3}" role="button" tabindex="0" aria-label="${action}" title="${action}">
+    ${labeledTriBarHTML(alt.values, label, `If P2 uses its 2P ${worstMode ? 'worst' : 'best'} ${two.counter} and P3 answers ${resp.p3}`)}
+  </div>`;
+}
+
+function renderTable3() {
+  const rows = tableRows3();
+  const arrow = k => state.sort.key === k ? (state.sort.dir > 0 ? '▲' : '▼') : '';
+  const primaryLabel = state.counterMode === 'worst' ? 'Worst' : 'Optimal';
+  const body = rows.map(row => {
+    const { p1, p2, p3, probs } = row;
+    return `
+    <tr data-act="row3" data-seq="${p1}" tabindex="0" class="${p1 === state.p1 ? 'sel' : ''}">
+      <td>${seqCell3(p1)}</td>
+      <td>${seqCell3(p2)}</td>
+      <td>${seqCell3(p3)}</td>
+      <td class="odds-cell">${labeledTriBarHTML(probs, primaryLabel)}${state.showRateComparison3 ? altOddsHTML(p1, row) : ''}</td>
+    </tr>`;
+  }).join('');
+
+  el.matrix.innerHTML = `
+    <thead>
+      <tr>
+        <th><button data-act="sort" data-key="p1"><span class="pdot p1"></span>Player 1 <span class="arrow">${arrow('p1')}</span></button></th>
+        <th><button data-act="sort" data-key="p2"><span class="pdot p2"></span>Player 2 <span class="arrow">${arrow('p2')}</span></button></th>
+        <th><button data-act="sort" data-key="p3"><span class="pdot p3"></span>Player 3 <span class="arrow">${arrow('p3')}</span></button></th>
+        <th style="text-align:right">
+          <span class="odds-head">
+            <label class="rate-toggle" title="Show the 3-player odds if Player 2 uses its 2-player best/worst counter">
+              <input type="checkbox" id="rateToggle3" ${state.showRateComparison3 ? 'checked' : ''} aria-label="Show the 3-player odds if Player 2 uses its 2-player best/worst counter">
+            </label>
+            <button data-act="sort" data-key="win" title="Sort by Player 1's win chance">Odds <span class="arrow">${arrow('win')}</span></button>
+          </span>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      ${body || `<tr><td colspan="4"><p class="placeholder">No matchups to show.</p></td></tr>`}
+    </tbody>`;
+
+  revealSelectedRow3();
+}
+
+function revealSelectedRow3() {
+  const wrap = el.matrix.closest('.tablewrap');
+  const row = el.matrix.querySelector('tbody tr.sel');
+  if (!wrap || !row) return;
+  const w = wrap.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  if (r.top >= w.top && r.bottom <= w.bottom) return;
+  wrap.scrollTop += r.top - w.top - 8;
+}
+
+function renderTable() {
+  el.refPanel.classList.toggle('long', state.mode >= 5);
+  el.refPanel.classList.toggle('six', state.mode === 6);
+  el.refPanel.classList.toggle('compare-rates', state.players === 2 && state.showRateComparison);
+  if (state.players === 3) { renderTable3(); return; }
+  const rows = tableRows();
+  const customMode = !state.useOptimal && ready();
+  const arrow = k => state.sort.key === k ? (state.sort.dir > 0 ? '▲' : '▼') : '';
+
+  const body = rows.map(({ p1, a, auto, counter, o, matchesAuto }) => {
+    const p = o.p2v;
+    const autoP = auto.frac[0] / auto.frac[1];
+    let note = '';
+    if (customMode) {
+      note = matchesAuto
+        ? `<span class="mini-note good">your counter · matches ${state.counterMode === 'worst' ? 'worst' : 'optimal'}</span>`
+        : `<span class="mini-note">your counter · ${state.counterMode === 'worst' ? 'worst' : 'optimal'} ${fmtPct(autoP)}</span>`;
+    } else if (state.counterMode === 'worst') {
+      note = `<span class="mini-note">${auto.rule.title}</span>`;
+    } else if (state.mode === 4) {
+      note = `<span class="mini-note">${auto.rule.title}${a.def !== a.best ? ` · trick ${fmtPct(a.defFrac[0] / a.defFrac[1])}` : ''}</span>`;
+    } else if (state.mode >= 5) {
+      note = `<span class="mini-note">${auto.rule.title}</span>`;
+    }
+
+    const bar = customMode
+      ? `<div class="bar-dual">
+           <div class="bar"><i style="width:${(p * 100).toFixed(2)}%"></i></div>
+           <div class="bar optimal"><i style="width:${(autoP * 100).toFixed(2)}%"></i></div>
+           <b class="mark"></b>
+         </div>`
+      : `<div class="bar"><i style="width:${(p * 100).toFixed(2)}%"></i><b class="mark"></b></div>`;
+
+    const rate = `<span class="bar-rate" title="Exact ${o.p2[0]}/${o.p2[1]}">${fmtPct(p)}</span>`;
+    const oddsCell = state.showRateComparison
+      ? rateComparisonHTML(p1, auto, counter, customMode)
+      : `<div class="bar-line">${bar}${rate}</div>`;
+
+    return `<tr data-act="row" data-seq="${p1}" tabindex="0" class="${p1 === state.p1 ? 'sel' : ''}">
+      <td>${coins(p1, 'sm')}</td>
+      <td>${coins(counter, 'sm')}${note}</td>
+      <td class="col-bar">${oddsCell}</td>
+    </tr>`;
+  }).join('');
+
+  el.matrix.innerHTML = `
+    <thead>
+      <tr>
+        <th><button data-act="sort" data-key="p1">Player 1 <span class="arrow">${arrow('p1')}</span></button></th>
+        <th><button data-act="sort" data-key="p2">Player 2 <span class="arrow">${arrow('p2')}</span></button></th>
+        <th class="col-bar" style="text-align:right">
+          <span class="odds-head">
+            <label class="rate-toggle" title="Show the rate breakdown">
+              <input type="checkbox" id="rateToggle" ${state.showRateComparison ? 'checked' : ''} aria-label="Show the rate breakdown">
+            </label>
+            <button data-act="sort" data-key="win" title="Sort by Player 2's win chance">Odds <span class="arrow">${arrow('win')}</span></button>
+          </span>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      ${body || `<tr><td colspan="3"><p class="placeholder">No matchups match this filter.</p></td></tr>`}
+    </tbody>`;
+}
+
+function matchLen(history, seq) {
+  for (let k = seq.length; k > 0; k--) {
+    if (history.endsWith(seq.slice(0, k))) return k;
+  }
+  return 0;
+}
+
+function renderScore3() {
+  const g = state.scores.games;
+  const w1 = state.scores.p1, w2 = state.scores.p2, w3 = state.scores.p3;
+  const o = tripleOdds(state.p1, currentP2(), currentP3());
+  const e1 = g ? w1 / g : 0, e2 = g ? w2 / g : 0, e3 = g ? w3 / g : 0;
+  const x1 = (e1 * 100).toFixed(2), x2 = (e2 * 100).toFixed(2), x3 = (e3 * 100).toFixed(2);
+
+  el.score.innerHTML = `
+    <div class="score-nums three">
+      <span><i class="dot h"></i>P1 <b>${w1}</b></span>
+      <span><i class="dot t"></i>P2 <b>${w2}</b></span>
+      <span><i class="dot p3"></i>P3 <b>${w3}</b></span>
+      <span class="games">${g ? g.toLocaleString() + ' games' : 'no games yet'}</span>
+    </div>
+    <div class="split three">
+      <i class="a" style="left:0;width:${x1}%"></i>
+      <i class="b" style="left:${x1}%;width:${x2}%"></i>
+      <i class="c" style="width:${x3}%"></i>
+      <b style="left:${(o.p1v * 100).toFixed(2)}%"></b>
+      <b style="left:${((o.p1v + o.p2v) * 100).toFixed(2)}%"></b>
+    </div>
+    <div class="score-meta three">
+      <span>${g ? fmtPct(e1) : '—'} · expect ${fmtPct(o.p1v)}</span>
+      <span>${g ? fmtPct(e2) : '—'} · expect ${fmtPct(o.p2v)}</span>
+      <span>${g ? fmtPct(e3) : '—'} · expect ${fmtPct(o.p3v)}</span>
+    </div>`;
+}
+
+function renderProgress3() {
+  const rows = [
+    ['P1', state.p1],
+    ['P2', currentP2()],
+    ['P3', currentP3()]
+  ];
+  el.progress.innerHTML = rows.map(([label, seq]) => {
+    const m = matchLen(state.tape, seq);
+    const cs = [...seq].map((f, i) =>
+      `<span class="coin xs ${f === 'H' ? 'h' : 't'}${i < m ? '' : ' dim'}">${f}</span>`
+    ).join('');
+    return `<div class="prog">
+      <span class="prog-cap">${label}</span>
+      <span class="prog-coins">${cs}</span>
+      <span class="prog-count">${m}/${seq.length}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderStatus3() {
+  if (!ready()) { el.status.textContent = ''; return; }
+  if (!state.over && state.tape) {
+    el.status.textContent = `In progress — ${state.tape.length} flips.`;
+  } else if (state.over && state.lastResult) {
+    const who = state.lastResult.winner === 1 ? 'Player 1'
+      : state.lastResult.winner === 2 ? 'Player 2' : 'Player 3';
+    el.status.textContent = `${who} wins after ${state.lastResult.flips} flips.`;
+  } else {
+    el.status.textContent = 'Ready. Flip a coin or run a game.';
+  }
+}
+
+function renderSim3() {
+  const ok = ready();
+  el.simMatch.classList.toggle('six', state.mode === 6);
+  el.simMatch.classList.toggle('three', true);
+
+  el.simMatch.innerHTML = ok
+    ? `<div class="mcol"><span class="cap"><i class="pdot p1"></i>Player 1</span>${coins(state.p1, 'sm')}</div>
+       <span class="vs">vs</span>
+       <div class="mcol"><span class="cap"><i class="pdot p2"></i>Player 2</span>${coins(currentP2(), 'sm')}</div>
+       <span class="vs">vs</span>
+       <div class="mcol"><span class="cap"><i class="pdot p3"></i>Player 3</span>${coins(currentP3(), 'sm')}</div>`
+    : `<p class="placeholder">Finish Player 1's sequence to start flipping.</p>`;
+
+  if (!ok) {
+    el.score.innerHTML = '';
+    el.tape.innerHTML = '<span class="placeholder">—</span>';
+    el.progress.innerHTML = '';
+    el.status.textContent = '';
+  } else {
+    renderScore3();
+    renderHistogram();
+    renderTape();
+    renderProgress3();
+    renderStatus3();
+  }
+
+  document.querySelectorAll('[data-act="flip"],[data-act="run"],[data-act="batch"]')
+    .forEach(b => { b.disabled = !ok; });
+}
+
+function renderSim() {
+  if (state.players === 3) { renderSim3(); return; }
+  const ok = ready();
+  el.simMatch.classList.toggle('six', state.mode === 6);
+  el.simMatch.classList.toggle('three', false);
+
+  el.simMatch.innerHTML = ok
+    ? `<div class="mcol"><span class="cap">Player 1</span>${coins(state.p1, 'sm')}</div>
+       <span class="vs">vs</span>
+       <div class="mcol"><span class="cap">Player 2</span>${coins(currentP2(), 'sm')}</div>`
+    : `<p class="placeholder">Finish Player 1's sequence to start flipping.</p>`;
+
+  if (!ok) {
+    el.score.innerHTML = '';
+    el.tape.innerHTML = '<span class="placeholder">—</span>';
+    el.progress.innerHTML = '';
+    el.status.textContent = '';
+  } else {
+    renderScore();
+    renderHistogram();
+    renderTape();
+    renderProgress();
+    renderStatus();
+  }
+
+  document.querySelectorAll('[data-act="flip"],[data-act="run"],[data-act="batch"]')
+    .forEach(b => { b.disabled = !ok; });
+}
+
+function renderScore() {
+  const g = state.scores.games;
+  const w1 = state.scores.p1;
+  const w2 = state.scores.p2;
+  const o = oddsFor(state.p1, currentP2());
+  const e1 = g ? w1 / g : 0;
+  const e2 = g ? w2 / g : 0;
+
+  el.score.innerHTML = `
+    <div class="score-nums">
+      <span><i class="dot h"></i>Player 1 <b>${w1}</b></span>
+      <span class="games">${g ? g.toLocaleString() + ' games' : 'no games yet'}</span>
+      <span><b>${w2}</b> P2<i class="dot t"></i></span>
+    </div>
+    <div class="split">
+      <i class="a" style="width:${(e1 * 100).toFixed(2)}%"></i>
+      <i class="b" style="width:${(e2 * 100).toFixed(2)}%"></i>
+      <b style="left:${((1 - o.p2v) * 100).toFixed(2)}%"></b>
+    </div>
+    <div class="score-meta">
+      <span>${g ? fmtPct(e1) : '—'} · expect ${fmtPct(o.p1v)}</span>
+      <span>${g ? fmtPct(e2) : '—'} · expect ${fmtPct(o.p2v)}</span>
+    </div>`;
+}
+
+function recordGame(winner, flips) {
+  const keys = state.players === 3 ? ['p1', 'p2', 'p3'] : ['p1', 'p2'];
+  const empty = !keys.some(k => Object.keys(state.hist[k]).length);
+  const key = winner === 1 ? 'p1' : winner === 2 ? 'p2' : 'p3';
+  state.hist[key][flips] = (state.hist[key][flips] || 0) + 1;
+  if (empty) state.histView = state.players === 3 ? 0 : winner;
+}
+
+/* Shared bins for both players, so switching views keeps the same x-axis.
+   Long outliers are grouped into the final bar to keep the shape readable. */
+function histBins() {
+  const keys = state.players === 3 ? ['p1', 'p2', 'p3'] : ['p1', 'p2'];
+  const min = state.mode;
+  const lengths = [];
+  for (const key of keys) {
+    for (const [len, count] of Object.entries(state.hist[key])) {
+      lengths.push({ len: Number(len), count });
+    }
+  }
+  if (!lengths.length) return [];
+
+  lengths.sort((a, b) => a.len - b.len);
+  const total = lengths.reduce((sum, e) => sum + e.count, 0);
+  let seen = 0;
+  let cutoff = lengths[lengths.length - 1].len;
+  for (const entry of lengths) {
+    seen += entry.count;
+    if (seen >= Math.ceil(total * 0.95)) { cutoff = entry.len; break; }
+  }
+  const max = lengths[lengths.length - 1].len;
+  const maxBins = state.players === 3 ? 18 : 24;
+  const step = Math.max(1, Math.ceil((cutoff - min + 1) / maxBins));
+  const starts = [];
+  for (let start = min; start <= cutoff; start += step) starts.push(start);
+
+  const bins = starts.map((start, i) => ({
+    start,
+    end: i === starts.length - 1 ? max : start + step - 1,
+    tail: i === starts.length - 1 && max >= start + step,
+    p1: 0,
+    p2: 0,
+    p3: 0
+  }));
+  for (const key of keys) {
+    for (const [len, count] of Object.entries(state.hist[key])) {
+      const i = Math.min(bins.length - 1, Math.max(0, Math.floor((Number(len) - min) / step)));
+      bins[i][key] += count;
+    }
+  }
+  return bins;
+}
+
+/* Weighted median and mean from the per-length game counts. */
+function histSummary(data) {
+  const entries = Object.entries(data)
+    .map(([len, count]) => [Number(len), count])
+    .sort((a, b) => a[0] - b[0]);
+  const count = entries.reduce((sum, e) => sum + e[1], 0);
+  if (!count) return null;
+
+  const sum = entries.reduce((acc, e) => acc + e[0] * e[1], 0);
+  const at = index => {
+    let seen = 0;
+    for (const [len, n] of entries) {
+      seen += n;
+      if (index < seen) return len;
+    }
+    return entries[entries.length - 1][0];
+  };
+  const median = count % 2
+    ? at((count - 1) / 2)
+    : (at(count / 2 - 1) + at(count / 2)) / 2;
+  return { count, median, mean: sum / count };
+}
+
+function renderHistogram3() {
+  const total = state.scores.games;
+  if (!total) {
+    el.hist.hidden = true;
+    el.hist.innerHTML = '';
+    return;
+  }
+
+  const view = state.histView;
+  const all = view === 0;
+  const key = view === 1 ? 'p1' : view === 2 ? 'p2' : 'p3';
+  const who = view === 1 ? 'Player 1' : view === 2 ? 'Player 2' : 'Player 3';
+  const next = view === 1 ? 2 : view === 2 ? 3 : view === 3 ? 0 : 1;
+  const nextName = next === 0 ? 'all three players' : `Player ${next}`;
+  const nextHint = next === 0 ? 'all three' : `Player ${next} wins`;
+  const bins = histBins();
+  if (!bins.length) { el.hist.hidden = true; el.hist.innerHTML = ''; return; }
+  const min = bins[0].start;
+  const last = bins[bins.length - 1];
+  const maxLabel = last.tail ? `${last.start}+` : String(last.end);
+
+  const summaryLabel = summary => ({
+    count: summary ? summary.count : 0,
+    median: summary
+      ? (Number.isInteger(summary.median) ? summary.median.toLocaleString() : summary.median.toFixed(1))
+      : '—',
+    mean: summary ? summary.mean.toFixed(1) : '—'
+  });
+  const s1 = summaryLabel(histSummary(state.hist.p1));
+  const s2 = summaryLabel(histSummary(state.hist.p2));
+  const s3 = summaryLabel(histSummary(state.hist.p3));
+  const s = [s1, s2, s3];
+
+  const peak = all
+    ? Math.max(1, ...bins.map(b => Math.max(b.p1, b.p2, b.p3)))
+    : Math.max(1, ...bins.map(b => b[key]));
+  const viewTotal = all ? total : s[view - 1].count;
+  const statsNote = all
+    ? `Player 1: ${s1.count} wins, median ${s1.median}, mean ${s1.mean} flips. Player 2: ${s2.count} wins, median ${s2.median}, mean ${s2.mean} flips. Player 3: ${s3.count} wins, median ${s3.median}, mean ${s3.mean} flips.`
+    : viewTotal
+      ? `Median ${s[view - 1].median}, mean ${s[view - 1].mean} flips.`
+      : '';
+
+  el.hist.hidden = false;
+  el.hist.classList.toggle('view-p2', view === 2);
+  el.hist.classList.toggle('view-p3', view === 3);
+  el.hist.classList.toggle('view-both', false);
+  el.hist.setAttribute('aria-label', all
+    ? `Game-length histogram with all three players on one shared axis. ${statsNote} Click to show Player 1 wins.`
+    : `Game-length histogram. ${who} wins: ${viewTotal} games, from ${min} to ${maxLabel} flips. ${statsNote} Click to show ${nextName}.`);
+
+  const header = all
+    ? `<div class="hist-head">
+        <span class="hist-title">Game length</span>
+        <span class="hist-summary"><span class="hist-who"><i class="all"></i>All three</span></span>
+      </div>
+      <div class="hist-key">
+        <span class="hist-key-row"><i class="p1"></i><span class="hist-key-name">Player 1</span><b>${s1.count.toLocaleString()}</b><em>Median ${s1.median} · Mean ${s1.mean} flips</em></span>
+        <span class="hist-key-row"><i class="p2"></i><span class="hist-key-name">Player 2</span><b>${s2.count.toLocaleString()}</b><em>Median ${s2.median} · Mean ${s2.mean} flips</em></span>
+        <span class="hist-key-row"><i class="p3"></i><span class="hist-key-name">Player 3</span><b>${s3.count.toLocaleString()}</b><em>Median ${s3.median} · Mean ${s3.mean} flips</em></span>
+      </div>`
+    : `<div class="hist-head">
+        <span class="hist-title">Game length</span>
+        <span class="hist-summary">
+          <span class="hist-who"><i></i>${who} wins <b>${viewTotal.toLocaleString()}</b></span>
+          <span class="hist-stats">Median ${s[view - 1].median} · Mean ${s[view - 1].mean} flips</span>
+        </span>
+      </div>`;
+
+  el.hist.innerHTML = `
+    ${header}
+    <div class="hist-bars${all ? ' all' : ''}" aria-hidden="true">
+      ${bins.map(b => {
+        const range = b.tail ? `${b.start}+ flips` : b.start === b.end ? `${b.start} flips` : `${b.start}–${b.end} flips`;
+        if (all) {
+          return `<span class="hist-bin" title="${range} — Player 1: ${b.p1} · Player 2: ${b.p2} · Player 3: ${b.p3}">
+            <i class="p1 ${b.p1 ? 'on' : ''}" style="height:${(b.p1 / peak * 100).toFixed(1)}%"></i>
+            <i class="p2 ${b.p2 ? 'on' : ''}" style="height:${(b.p2 / peak * 100).toFixed(1)}%"></i>
+            <i class="p3 ${b.p3 ? 'on' : ''}" style="height:${(b.p3 / peak * 100).toFixed(1)}%"></i>
+          </span>`;
+        }
+        return `<span class="hist-bin" title="${range} — ${b[key]} ${b[key] === 1 ? 'game' : 'games'}"><i class="${b[key] ? 'on' : ''}" style="height:${(b[key] / peak * 100).toFixed(1)}%"></i></span>`;
+      }).join('')}
+    </div>
+    <div class="hist-axis">
+      <span>${min} flips</span>
+      <span class="hist-switch">${viewTotal || all ? `Click to show ${nextHint}` : `No ${who} wins in this sample`}</span>
+      <span>${maxLabel} flips</span>
+    </div>`;
+}
+
+function renderHistogram() {
+  if (state.players === 3) { renderHistogram3(); return; }
+  const total = state.scores.games;
+  if (!total) {
+    el.hist.hidden = true;
+    el.hist.innerHTML = '';
+    return;
+  }
+
+  const view = state.histView;
+  const both = view === 0;
+  const key = view === 1 ? 'p1' : 'p2';
+  const who = view === 1 ? 'Player 1' : 'Player 2';
+  const next = view === 1 ? 2 : view === 2 ? 0 : 1;
+  const nextName = next === 0 ? 'both players' : next === 1 ? 'Player 1 wins' : 'Player 2 wins';
+  const nextHint = next === 0 ? 'both' : next === 1 ? 'Player 1 wins' : 'Player 2 wins';
+  const bins = histBins();
+  const min = bins[0].start;
+  const last = bins[bins.length - 1];
+  const maxLabel = last.tail ? `${last.start}+` : String(last.end);
+
+  const summaryLabel = summary => ({
+    count: summary ? summary.count : 0,
+    median: summary
+      ? (Number.isInteger(summary.median) ? summary.median.toLocaleString() : summary.median.toFixed(1))
+      : '—',
+    mean: summary ? summary.mean.toFixed(1) : '—'
+  });
+  const s1 = summaryLabel(histSummary(state.hist.p1));
+  const s2 = summaryLabel(histSummary(state.hist.p2));
+
+  const peak = both
+    ? Math.max(1, ...bins.map(b => Math.max(b.p1, b.p2)))
+    : Math.max(1, ...bins.map(b => b[key]));
+  const viewTotal = both ? total : view === 1 ? s1.count : s2.count;
+  const statsNote = both
+    ? `Player 1: ${s1.count} wins, median ${s1.median}, mean ${s1.mean} flips. Player 2: ${s2.count} wins, median ${s2.median}, mean ${s2.mean} flips.`
+    : viewTotal
+      ? `Median ${view === 1 ? s1.median : s2.median}, mean ${view === 1 ? s1.mean : s2.mean} flips.`
+      : '';
+
+  el.hist.hidden = false;
+  el.hist.classList.toggle('view-p2', view === 2);
+  el.hist.classList.toggle('view-p3', false);
+  el.hist.classList.toggle('view-both', both);
+  el.hist.setAttribute('aria-label', both
+    ? `Game-length histogram with both players on one shared axis. ${statsNote} Click to show Player 1 wins.`
+    : `Game-length histogram. ${who} wins: ${viewTotal} games, from ${min} to ${maxLabel} flips. ${statsNote} Click to show ${nextName}.`);
+
+  const header = both
+    ? `<div class="hist-head">
+        <span class="hist-title">Game length</span>
+        <span class="hist-summary"><span class="hist-who"><i class="both"></i>Both players</span></span>
+      </div>
+      <div class="hist-key">
+        <span class="hist-key-row"><i class="p1"></i><span class="hist-key-name">Player 1</span><b>${s1.count.toLocaleString()}</b><em>Median ${s1.median} · Mean ${s1.mean} flips</em></span>
+        <span class="hist-key-row"><i class="p2"></i><span class="hist-key-name">Player 2</span><b>${s2.count.toLocaleString()}</b><em>Median ${s2.median} · Mean ${s2.mean} flips</em></span>
+      </div>`
+    : `<div class="hist-head">
+        <span class="hist-title">Game length</span>
+        <span class="hist-summary">
+          <span class="hist-who"><i></i>${who} wins <b>${viewTotal.toLocaleString()}</b></span>
+          <span class="hist-stats">Median ${view === 1 ? s1.median : s2.median} · Mean ${view === 1 ? s1.mean : s2.mean} flips</span>
+        </span>
+      </div>`;
+
+  el.hist.innerHTML = `
+    ${header}
+    <div class="hist-bars${both ? ' both' : ''}" aria-hidden="true">
+      ${bins.map(b => {
+        const range = b.tail ? `${b.start}+ flips` : b.start === b.end ? `${b.start} flips` : `${b.start}–${b.end} flips`;
+        if (both) {
+          return `<span class="hist-bin" title="${range} — Player 1: ${b.p1} · Player 2: ${b.p2}">
+            <i class="p1 ${b.p1 ? 'on' : ''}" style="height:${(b.p1 / peak * 100).toFixed(1)}%"></i>
+            <i class="p2 ${b.p2 ? 'on' : ''}" style="height:${(b.p2 / peak * 100).toFixed(1)}%"></i>
+          </span>`;
+        }
+        return `<span class="hist-bin" title="${range} — ${b[key]} ${b[key] === 1 ? 'game' : 'games'}"><i class="${b[key] ? 'on' : ''}" style="height:${(b[key] / peak * 100).toFixed(1)}%"></i></span>`;
+      }).join('')}
+    </div>
+    <div class="hist-axis">
+      <span>${min} flips</span>
+      <span class="hist-switch">${viewTotal || both ? `Click to show ${nextHint}` : `No ${who} wins in this sample`}</span>
+      <span>${maxLabel} flips</span>
+    </div>`;
+}
+
+function toggleHistView() {
+  if (!state.scores.games) return;
+  if (state.players === 3) {
+    state.histView = state.histView === 1 ? 2 : state.histView === 2 ? 3 : state.histView === 3 ? 0 : 1;
+  } else {
+    state.histView = state.histView === 1 ? 2 : state.histView === 2 ? 0 : 1;
+  }
+  renderHistogram();
+}
+
+function renderTape() {
+  const t = state.tape;
+  if (!t) {
+    el.tape.innerHTML = '<span class="placeholder">No flips yet.</span>';
+    return;
+  }
+  const shown = t.slice(-CONFIG.tapeMax);
+  el.tape.innerHTML =
+    (t.length > shown.length ? '<span class="tape-more">…</span>' : '') +
+    [...shown].map(f => coin(f, 'xs')).join('');
+  el.tape.scrollLeft = el.tape.scrollWidth;
+}
+
+function renderProgress() {
+  const rows = [
+    ['P1', state.p1],
+    ['P2', currentP2()]
+  ];
+  el.progress.innerHTML = rows.map(([label, seq]) => {
+    const m = matchLen(state.tape, seq);
+    const cs = [...seq].map((f, i) =>
+      `<span class="coin xs ${f === 'H' ? 'h' : 't'}${i < m ? '' : ' dim'}">${f}</span>`
+    ).join('');
+    return `<div class="prog">
+      <span class="prog-cap">${label}</span>
+      <span class="prog-coins">${cs}</span>
+      <span class="prog-count">${m}/${seq.length}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderStatus() {
+  if (!ready()) { el.status.textContent = ''; return; }
+  if (!state.over && state.tape) {
+    el.status.textContent = `In progress — ${state.tape.length} flips.`;
+  } else if (state.over && state.lastResult) {
+    const who = state.lastResult.winner === 1 ? 'Player 1' : 'Player 2';
+    el.status.textContent = `${who} win after ${state.lastResult.flips} flips.`;
+  } else {
+    el.status.textContent = 'Ready. Flip a coin or run a game.';
+  }
+}
+
+/* =========================================================
+   Simulation
+   ========================================================= */
+let runTimer = null;
+
+function startGame() {
+  state.tape = '';
+  state.over = false;
+  state.lastResult = null;
+}
+
+function endGame(winner) {
+  state.over = true;
+  state.scores.games++;
+  state.scores[winner === 1 ? 'p1' : winner === 2 ? 'p2' : 'p3']++;
+  recordGame(winner, state.tape.length);
+  state.lastResult = { winner, flips: state.tape.length };
+  return winner;
+}
+
+function stepFlip() {
+  if (state.over) startGame();
+  state.tape += Math.random() < 0.5 ? 'H' : 'T';
+  const p2 = currentP2();
+  if (state.tape.endsWith(state.p1)) return endGame(1);
+  if (state.tape.endsWith(p2)) return endGame(2);
+  if (state.players === 3 && state.tape.endsWith(currentP3())) return endGame(3);
+  return 0;
+}
+
+function simulateSingleGame(p1, p2) {
+  const n = Math.max(p1.length, p2.length);
+  let h = '', flips = 0;
+  for (;;) {
+    h += Math.random() < 0.5 ? 'H' : 'T';
+    flips++;
+    if (h.endsWith(p1)) return { winner: 1, flips };
+    if (h.endsWith(p2)) return { winner: 2, flips };
+    if (h.length >= n) h = h.slice(-(n - 1));
+  }
+}
+
+function simulateSingleGame3(p1, p2, p3) {
+  const n = Math.max(p1.length, p2.length, p3.length);
+  let h = '', flips = 0;
+  for (;;) {
+    h += Math.random() < 0.5 ? 'H' : 'T';
+    flips++;
+    if (h.endsWith(p1)) return { winner: 1, flips };
+    if (h.endsWith(p2)) return { winner: 2, flips };
+    if (h.endsWith(p3)) return { winner: 3, flips };
+    if (h.length >= n) h = h.slice(-(n - 1));
+  }
+}
+
+function runBatch3() {
+  if (!ready()) return;
+  if (runTimer) { clearInterval(runTimer); runTimer = null; }
+  if (!state.over) { while (!stepFlip()) { /* finish current game first */ } }
+
+  const p1 = state.p1, p2 = currentP2(), p3 = currentP3();
+  for (let i = 0; i < CONFIG.batchSize; i++) {
+    const r = simulateSingleGame3(p1, p2, p3);
+    state.scores.games++;
+    state.scores[r.winner === 1 ? 'p1' : r.winner === 2 ? 'p2' : 'p3']++;
+    recordGame(r.winner, r.flips);
+  }
+  renderSim();
+}
+
+function runOneGame() {
+  if (!ready() || runTimer) return;
+  if (state.over) startGame();
+  runTimer = setInterval(() => {
+    const w = stepFlip();
+    renderSim();
+    if (w || state.tape.length > 400) {
+      clearInterval(runTimer);
+      runTimer = null;
+    }
+  }, CONFIG.stepMs);
+}
+
+function runBatch() {
+  if (state.players === 3) { runBatch3(); return; }
+  if (!ready()) return;
+  if (runTimer) { clearInterval(runTimer); runTimer = null; }
+  if (!state.over) { while (!stepFlip()) { /* finish current game first */ } }
+
+  const p1 = state.p1;
+  const p2 = currentP2();
+  for (let i = 0; i < CONFIG.batchSize; i++) {
+    const r = simulateSingleGame(p1, p2);
+    state.scores.games++;
+    state.scores[r.winner === 1 ? 'p1' : 'p2']++;
+    recordGame(r.winner, r.flips);
+  }
+  renderSim();
+}
+
+function resetMatch() {
+  if (runTimer) { clearInterval(runTimer); runTimer = null; }
+  state.scores = { p1: 0, p2: 0, p3: 0, games: 0 };
+  state.hist = { p1: {}, p2: {}, p3: {} };
+  state.histView = 1;
+  state.tape = '';
+  state.over = true;
+  state.lastResult = null;
+  state.notice = '';
+}
+
+/* =========================================================
+   State changes
+   ========================================================= */
+function ensureDistinctThree() {
+  const used = [state.p1];
+  let moved = '';
+  if (currentP2() === state.p1) {
+    let fb = equilibriumFor(state.p1, state.counterMode).p2;
+    if (used.includes(fb)) fb = GAME_DATA[state.mode].find(s => !used.includes(s));
+    const keepP3 = currentP3();
+    state.p2Override = fb;
+    state.p3Override = keepP3;
+    state.useOptimal = false;
+    moved = 'Player 2 was moved off Player 1’s new sequence.';
+  }
+  used.push(currentP2());
+  if (used.includes(currentP3())) {
+    let fb = p3Response(state.p1, currentP2(), state.counterMode).p3;
+    if (used.includes(fb)) fb = GAME_DATA[state.mode].find(s => !used.includes(s));
+    const keepP2 = currentP2();
+    state.p2Override = keepP2;
+    state.p3Override = fb;
+    state.useOptimal = false;
+    moved = moved
+      ? 'Players 2 and 3 were moved to keep the sequences distinct.'
+      : 'Player 3 was moved off a sequence already in play.';
+  }
+  return moved;
+}
+
+function loadP1Three(seq) {
+  state.p1 = seq.slice(0, state.mode);
+  state.selectedPlayer = 1;
+  if (state.useOptimal) {
+    state.p2Override = null;
+    state.p3Override = null;
+  }
+  const moved = ensureDistinctThree();
+  resetMatch();
+  state.notice = moved;
+  renderAll();
+}
+
+function loadEquilibriumRow(seq) {
+  if (state.players !== 3) { loadP1(seq); return; }
+  state.p1 = seq;
+  state.useOptimal = true;
+  state.p2Override = null;
+  state.p3Override = null;
+  state.selectedPlayer = 1;
+  resetMatch();
+  renderAll();
+}
+
+function loadAlternate3(p1, p2, p3) {
+  state.p1 = p1;
+  state.selectedPlayer = 2;
+  state.useOptimal = false;
+  state.p2Override = p2;
+  state.p3Override = p3;
+  resetMatch();
+  state.notice = `Loaded the 2P ${state.counterMode === 'worst' ? 'worst' : 'best'} counter ${p2} with Player 3 answering ${p3}.`;
+  renderAll();
+}
+
+function loadP1(seq) {
+  if (state.players === 3) { loadP1Three(seq); return; }
+  state.p1 = seq.slice(0, state.mode);
+  state.selectedPlayer = 1;
+  if (!state.useOptimal) {
+    if (!state.p2Override || state.p2Override.length !== state.mode) {
+      state.p2Override = ready() ? autoInfo(state.p1).counter : null;
+    }
+  } else {
+    state.p2Override = null;
+  }
+  resetMatch();
+  renderAll();
+}
+
+function selectPlayer(player) {
+  state.selectedPlayer = Number(player);
+  renderResult();
+}
+
+function randomSequence(exclude) {
+  const choices = GAME_DATA[state.mode].filter(seq => seq !== exclude);
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
+function randomizeP1() {
+  if (state.players === 3) {
+    const held = state.useOptimal ? [] : [currentP2(), currentP3()];
+    loadP1(pickDistinct(held));
+    return;
+  }
+  loadP1(randomSequence());
+}
+
+function randomizeP2() {
+  state.selectedPlayer = 2;
+  if (state.players === 3) {
+    const keepP3 = currentP3();
+    state.p2Override = pickDistinct([state.p1, keepP3]);
+    state.p3Override = keepP3;
+    state.useOptimal = false;
+  } else {
+    state.useOptimal = false;
+    state.p2Override = randomSequence(state.p1);
+  }
+  resetMatch();
+  renderAll();
+}
+
+function randomizeP3() {
+  if (state.players !== 3) return;
+  state.selectedPlayer = 3;
+  const keepP2 = currentP2();
+  state.p2Override = keepP2;
+  state.p3Override = pickDistinct([state.p1, keepP2]);
+  state.useOptimal = false;
+  resetMatch();
+  renderAll();
+}
+
+function toggleP1Face(i) {
+  state.selectedPlayer = 1;
+  loadP1(state.p1.slice(0, i) + opp(state.p1[i]) + state.p1.slice(i + 1));
+}
+
+function toggleP2Face(i) {
+  const p2 = currentP2();
+  if (!p2) return;
+  if (state.players === 3) {
+    const cand = p2.slice(0, i) + opp(p2[i]) + p2.slice(i + 1);
+    const keepP3 = currentP3();
+    if (cand === state.p1 || cand === keepP3) {
+      state.notice = 'That sequence is already in play. Pick a different coin.';
+      selectPlayer(2);
+      return;
+    }
+    state.selectedPlayer = 2;
+    state.p2Override = cand;
+    state.p3Override = keepP3;
+    state.useOptimal = false;
+    resetMatch();
+    renderAll();
+    return;
+  }
+  state.selectedPlayer = 2;
+  state.useOptimal = false;
+  state.p2Override = p2.slice(0, i) + opp(p2[i]) + p2.slice(i + 1);
+  resetMatch();
+  renderAll();
+}
+
+function toggleP3Face(i) {
+  if (state.players !== 3) return;
+  const p3 = currentP3();
+  if (!p3) return;
+  const cand = p3.slice(0, i) + opp(p3[i]) + p3.slice(i + 1);
+  const keepP2 = currentP2();
+  if (cand === state.p1 || cand === keepP2) {
+    state.notice = 'That sequence is already in play. Pick a different coin.';
+    selectPlayer(3);
+    return;
+  }
+  state.selectedPlayer = 3;
+  state.p2Override = keepP2;
+  state.p3Override = cand;
+  state.useOptimal = false;
+  resetMatch();
+  renderAll();
+}
+
+function setPlayerSequence3(player, seq) {
+  if (player === 1) { loadP1(seq); return; }
+  if (player === 2) {
+    if (state.useOptimal && seq === currentP2()) { selectPlayer(2); return; }
+    const keepP3 = currentP3();
+    if (seq === state.p1 || seq === keepP3) {
+      state.notice = 'That sequence is already in play.';
+      renderResult();
+      return;
+    }
+    state.selectedPlayer = 2;
+    state.p2Override = seq;
+    state.p3Override = keepP3;
+    state.useOptimal = false;
+    resetMatch();
+    renderAll();
+    return;
+  }
+  if (state.useOptimal && seq === currentP3()) { selectPlayer(3); return; }
+  const keepP2 = currentP2();
+  if (seq === state.p1 || seq === keepP2) {
+    state.notice = 'That sequence is already in play.';
+    renderResult();
+    return;
+  }
+  state.selectedPlayer = 3;
+  state.p2Override = keepP2;
+  state.p3Override = seq;
+  state.useOptimal = false;
+  resetMatch();
+  renderAll();
+}
+
+function setIntent(intent) {
+  if (intent === state.counterMode) return;
+  state.counterMode = intent;
+  state.useOptimal = true;
+  state.p2Override = null;
+  state.p3Override = null;
+  state.filter = 'all';
+  resetMatch();
+  renderAll();
+}
+
+function setIntent3(intent) {
+  if (intent !== 'best' && intent !== 'worst') return;
+  if (intent === state.counterMode) return;
+  state.counterMode = intent;
+  state.useOptimal = true;
+  state.p2Override = null;
+  state.p3Override = null;
+  state.filter = 'all';
+  resetMatch();
+  renderAll();
+}
+
+function setMode(m) {
+  if (m === state.mode) return;
+  const old = state.p1;
+  state.mode = m;
+  let p1 = old.slice(0, m);
+  while (p1.length < m) p1 += old[old.length - 1] || 'H';
+  state.p1 = p1;
+  state.useOptimal = true;
+  state.p2Override = null;
+  state.p3Override = null;
+  state.selectedPlayer = 1;
+  state.showCombos = false;
+  state.filter = 'all';
+  resetMatch();
+  renderAll();
+}
+
+/* =========================================================
+   Player-count mode
+   ========================================================= */
+function setPlayerCount(n) {
+  if (n === state.players) return;
+  if (!el.infoDrawer.hidden) closeInfo();
+
+  if (n === 3) {
+    state.saved2p = {
+      mode: state.mode,
+      p1: state.p1,
+      counterMode: state.counterMode,
+      useOptimal: state.useOptimal,
+      p2Override: state.p2Override,
+      selectedPlayer: state.selectedPlayer,
+      showCombos: state.showCombos,
+      sort: { ...state.sort },
+      filter: state.filter,
+      showAllMatchups: state.showAllMatchups,
+      showRateComparison: state.showRateComparison
+    };
+    state.players = 3;
+    state.useOptimal = true;
+    state.p2Override = null;
+    state.p3Override = null;
+    state.selectedPlayer = 1;
+    state.showCombos = false;
+    state.sort = { key: 'p1', dir: 1 };
+    state.filter = 'all';
+    state.showRateComparison = false;
+    state.showRateComparison3 = false;
+    resetMatch();
+    renderAll();
+    syncModeChrome();
+    setInfoTab('guide3');
+    return;
+  }
+
+  state.players = 2;
+  const s = state.saved2p;
+  if (s) {
+    state.mode = s.mode;
+    state.p1 = s.p1;
+    state.counterMode = s.counterMode;
+    state.useOptimal = s.useOptimal;
+    state.p2Override = s.p2Override && s.p2Override.length === state.mode ? s.p2Override : null;
+    state.selectedPlayer = s.selectedPlayer <= 2 ? s.selectedPlayer : 1;
+    state.showCombos = s.showCombos;
+    state.sort = { ...s.sort };
+    state.filter = s.filter;
+    state.showAllMatchups = s.showAllMatchups;
+    state.showRateComparison = s.showRateComparison;
+  } else {
+    state.counterMode = 'best';
+    state.useOptimal = true;
+    state.p2Override = null;
+    state.selectedPlayer = 1;
+    state.showCombos = false;
+    state.sort = { key: 'p1', dir: 1 };
+    state.filter = 'all';
+    state.showAllMatchups = true;
+    state.showRateComparison = false;
+  }
+  state.p3Override = null;
+  resetMatch();
+  renderAll();
+  syncModeChrome();
+  setInfoTab('guide');
+}
+
+/* =========================================================
+   Theme
+   ========================================================= */
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  const label = t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  el.themeBtn.setAttribute('aria-label', label);
+  el.themeBtn.title = label;
+}
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  try { localStorage.setItem('penney-theme', next); } catch (e) { /* ignore */ }
+}
+
+/* =========================================================
+   Information drawer
+   ========================================================= */
+function bestInfoHTML() {
+  const c4 = { default: 0, exception1: 0, exception2: 0 };
+  for (const p1 of GAME_DATA[4]) c4[analyze(p1).rule.type]++;
+  const p5 = prefixStats(5);
+  const p6 = prefixStats(6);
+
+  return `
+    <p><b>Best mode</b> makes Player 2 choose the counter that maximizes Player 2's chance of winning against the selected Player 1 sequence.</p>
+
+    <h3>3 flips</h3>
+    <p>Take the opposite of Player 1's second flip, then repeat their first two flips. This rule is optimal for all 8 sequences.</p>
+
+    <h3>4 flips</h3>
+    <p>The default works for ${c4.default} of 16 sequences. The remaining ${c4.exception1 + c4.exception2} use one of two precise exceptions:</p>
+    <div class="info-strategies">
+      <div><b>Default</b><code>Opp(P1 #2) + P1 #1 #2 #3</code><p>Oppose Player 1's second flip, then copy their first three flips. Covers ${c4.default} sequences.</p></div>
+      <div><b>Exception 1 — same first</b><code>P1 #1 + P1 #1 #2 #3</code><p>For <b>HHT_</b> and <b>TTH_</b>. Player 1 starts with a double, so repeat that first flip and then copy their first three flips. Covers ${c4.exception1} sequences.</p></div>
+      <div><b>Exception 2 — opposite first</b><code>Opp(P1 #1) + P1 #1 #2 #3</code><p>For <b>HTHH</b> and <b>THTT</b>. Oppose Player 1's first flip, then copy their first three flips. Covers ${c4.exception2} sequences.</p></div>
+    </div>
+
+    <h3>5 and 6 flips</h3>
+    <p>Every optimal counter is <b>one leading coin + Player 1's first n−1 flips</b>. The only decision is whether the leading coin matches Player 1's first flip or opposes it.</p>
+    <table class="info-table">
+      <thead><tr><th>Mode</th><th>Same first</th><th>Opposite first</th><th>Total</th></tr></thead>
+      <tbody>
+        <tr><td>5 flips</td><td>${p5.same}</td><td>${p5.opposite}</td><td>${p5.total}</td></tr>
+        <tr><td>6 flips</td><td>${p6.same}</td><td>${p6.opposite}</td><td>${p6.total}</td></tr>
+      </tbody>
+    </table>
+    <div class="info-callout">The result card compares both candidates with exact odds, so the leading coin is never a guess.</div>
+
+    <h3>In three-player games</h3>
+    <p>Player 2 must anticipate Player 3, so the 2P best counter is not always the 3P best counter. For <b>Player 1 = THH</b>, the 2P best is <b>TTH</b> (66.7% heads-up), while the 3P best is <b>HTT</b> (37.5% three-way). Switch to 3P and check the Odds box in the table to add the alternate three-way tri-bar.</p>
+  `;
+}
+
+function exceptionInfoTable(n) {
+  const rows = GAME_DATA[n]
+    .filter(p1 => analyze(p1).worstRule.type !== 'run')
+    .map(p1 => {
+      const a = analyze(p1);
+      const p1win = 1 - a.worstFrac[0] / a.worstFrac[1];
+      return `<tr><td class="mono">${p1}</td><td class="mono">${a.worst}</td><td>${a.worstRule.short}</td><td>${fmtPct(p1win)}</td></tr>`;
+    }).join('');
+  return `<table class="info-table">
+    <thead><tr><th>Player 1</th><th>Worst P2</th><th>Strategy</th><th>P1 win</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function worstInfoHTML() {
+  const coverage = [3, 4, 5, 6].map(n => {
+    const s = worstModeStats(n);
+    return `<tr><td>${n} flips</td><td>${s.run}</td><td>${s.alternating}</td><td>${s.paired}</td><td>${s.clustered}</td><td>${s.total}</td></tr>`;
+  }).join('');
+
+  return `
+    <p><b>Worst mode</b> makes Player 2 deliberately choose the distinct counter that minimizes Player 2's chance — equivalently maximizing Player 1's chance. Identical patterns are excluded.</p>
+
+    <h3>Which strategy works best?</h3>
+    <p><b>Constant runs are the main strategy.</b> When they fail, <b>paired patterns</b> are the most useful exception. <b>Clustered patterns</b> become much more important at 6 flips, while fully alternating exceptions stay rare.</p>
+    <table class="info-table">
+      <thead><tr><th>Mode</th><th>Constant</th><th>Alternating</th><th>Paired</th><th>Clustered</th><th>Total</th></tr></thead>
+      <tbody>${coverage}</tbody>
+    </table>
+    <div class="info-callout">
+      Paired exceptions: <b>2</b> at 4 flips, <b>7</b> at 5, <b>11</b> at 6.<br>
+      Clustered exceptions: <b>0 → 1 → 9</b> as the sequence grows from 4 to 6 flips.<br>
+      Alternating exceptions: <b>2</b> in every mode from 4 to 6 flips.
+    </div>
+
+    <h3>Strategy guide</h3>
+    <div class="info-strategies">
+      <div><b>Constant run</b><code>HHHH…</code><p>Maximum self-overlap; the default worst counter.</p></div>
+      <div><b>Alternating</b><code>HTHT…</code><p>No adjacent repeats; a rare overlap exception.</p></div>
+      <div><b>Paired</b><code>HHTT…</code><p>Runs of one or two only; the most common exception.</p></div>
+      <div><b>Clustered</b><code>HHHTH…</code><p>A run of 3+ with interruptions; increasingly important at 6 flips.</p></div>
+    </div>
+
+    <h3>3-flip exceptions</h3>
+    <p>None — the constant-run strategy is the worst distinct counter for all 8 sequences.</p>
+
+    <h3>4-flip exceptions</h3>
+    ${exceptionInfoTable(4)}
+
+    <h3>5-flip exceptions</h3>
+    ${exceptionInfoTable(5)}
+
+    <h3>6-flip exceptions</h3>
+    ${exceptionInfoTable(6)}
+
+    <h3>In three-player games</h3>
+    <p>In 3P <b>L</b> mode, Player 3 also tries to lose, so Player 2's worst counter can change. For <b>Player 1 = HHT</b>, the 2P worst is <b>TTT</b> (30.0% for P2), while the 3P worst is <b>HTH</b> (25.0%). Switch to 3P and check the Odds box in the table to add the alternate three-way tri-bar.</p>
+  `;
+}
+
+function renderInfoContent() {
+  el.bestInfo.innerHTML = bestInfoHTML();
+  el.worstInfo.innerHTML = worstInfoHTML();
+}
+
+function setInfoTab(name) {
+  const tabs = [...document.querySelectorAll('.info-tabs [data-tab]')];
+  tabs.forEach(tab => {
+    const active = tab.dataset.tab === name;
+    tab.classList.toggle('on', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('[data-info-panel]').forEach(panel => {
+    panel.hidden = panel.dataset.infoPanel !== name;
+  });
+  const body = document.querySelector('.info-body');
+  if (body) body.scrollTop = 0;
+}
+
+function openInfo() {
+  renderInfoContent();
+  el.infoBackdrop.hidden = false;
+  el.infoDrawer.hidden = false;
+  document.body.classList.add('info-open');
+  setInfoTab(state.players === 3 ? 'guide3' : 'guide');
+  el.infoClose.focus();
+}
+
+function closeInfo() {
+  el.infoBackdrop.hidden = true;
+  el.infoDrawer.hidden = true;
+  document.body.classList.remove('info-open');
+  el.infoBtn.focus();
+}
+
+/* =========================================================
+   Events
+   ========================================================= */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+
+  switch (t.dataset.act) {
+    case 'players': setPlayerCount(Number(t.dataset.players)); break;
+    case 'player':
+      if (state.players === 2) setIntent(t.dataset.player === '1' ? 'worst' : 'best');
+      break;
+    case 'intent3': setIntent3(t.dataset.intent); break;
+    case 'theme': toggleTheme(); break;
+    case 'info': openInfo(); break;
+    case 'close-info': closeInfo(); break;
+    case 'tab': setInfoTab(t.dataset.tab); break;
+    case 'select-player': selectPlayer(t.dataset.player); break;
+    case 'dice-p1': randomizeP1(); break;
+    case 'dice-p2': randomizeP2(); break;
+    case 'dice-p3': randomizeP3(); break;
+    case 'p1face': toggleP1Face(Number(t.dataset.i)); break;
+    case 'p2face': toggleP2Face(Number(t.dataset.i)); break;
+    case 'p3face': toggleP3Face(Number(t.dataset.i)); break;
+    case 'combo': loadP1(t.dataset.seq); break;
+    case 'combo3': setPlayerSequence3(Number(t.dataset.player), t.dataset.seq); break;
+    case 'alt': {
+      const seq = t.dataset.seq;
+      if (seq && !(state.useOptimal && seq === currentP2())) {
+        state.selectedPlayer = 2;
+        state.useOptimal = false;
+        state.p2Override = seq;
+        resetMatch();
+        renderAll();
+      }
+      break;
+    }
+    case 'flip': if (ready()) { stepFlip(); renderSim(); } break;
+    case 'run': runOneGame(); break;
+    case 'batch': runBatch(); break;
+    case 'reset': resetMatch(); renderSim(); break;
+    case 'hist-toggle': toggleHistView(); break;
+    case 'sort': {
+      const k = t.dataset.key;
+      if (state.sort.key === k) state.sort.dir *= -1;
+      else { state.sort.key = k; state.sort.dir = 1; }
+      renderTable();
+      break;
+    }
+    case 'filter':
+      state.filter = t.dataset.filter;
+      renderFilters();
+      renderTable();
+      break;
+    case 'row':
+      loadP1(t.dataset.seq);
+      if (window.innerWidth < 940) {
+        document.querySelector('.panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      break;
+    case 'alt3':
+      loadAlternate3(t.dataset.p1, t.dataset.p2, t.dataset.p3);
+      break;
+    case 'row3':
+      loadEquilibriumRow(t.dataset.seq);
+      if (window.innerWidth < 940) {
+        document.querySelector('.panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      break;
+  }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'flipSelect') {
+    setMode(Number(e.target.value));
+    return;
+  }
+  if (e.target.id === 'optToggle3') {
+    if (!ready()) { renderAll(); return; }
+    const checked = e.target.checked;
+    state.selectedPlayer = 2;
+    if (checked) {
+      state.useOptimal = true;
+      state.p2Override = null;
+      state.p3Override = null;
+    } else {
+      const keepP2 = currentP2();
+      const keepP3 = currentP3();
+      state.useOptimal = false;
+      state.p2Override = keepP2;
+      state.p3Override = keepP3;
+    }
+    resetMatch();
+    renderAll();
+    return;
+  }
+  if (e.target.id === 'optToggle') {
+    const checked = e.target.checked;
+    if (!checked && !ready()) { renderAll(); return; }
+    state.selectedPlayer = 2;
+    state.useOptimal = checked;
+    state.p2Override = checked ? null : currentP2();
+    resetMatch();
+    renderAll();
+    return;
+  }
+  if (e.target.id === 'comboToggle') {
+    state.showCombos = e.target.checked;
+    renderResult();
+    return;
+  }
+  if (e.target.id === 'rateToggle3') {
+    state.showRateComparison3 = e.target.checked;
+    renderTable();
+    const wrap = el.matrix.closest('.tablewrap');
+    if (wrap) wrap.scrollLeft = wrap.scrollWidth;
+    return;
+  }
+  if (e.target.id === 'rateToggle') {
+    state.showRateComparison = e.target.checked;
+    renderTable();
+    const wrap = el.matrix.closest('.tablewrap');
+    if (wrap) wrap.scrollLeft = wrap.scrollWidth;
+    return;
+  }
+  if (e.target.id === 'tableToggle') {
+    state.showAllMatchups = e.target.checked;
+    renderFilters();
+    renderTable();
+  }
+});
+
+el.infoBackdrop.addEventListener('click', closeInfo);
+
+document.addEventListener('keydown', e => {
+  if (!el.infoDrawer.hidden) {
+    if (e.key === 'Escape') { closeInfo(); return; }
+    if (e.key === 'Tab') {
+      const focusable = [...el.infoDrawer.querySelectorAll('button, [href], input, select, [tabindex]:not([tabindex="-1"])')]
+        .filter(node => !node.disabled && node.offsetParent !== null);
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      return;
+    }
+    const tab = e.target.closest('.info-tabs [data-tab]');
+    if (tab && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const tabs = [...document.querySelectorAll('.info-tabs [data-tab]')].filter(t => !t.hidden);
+      const i = tabs.indexOf(tab);
+      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      setInfoTab(next.dataset.tab);
+      next.focus();
+      return;
+    }
+  }
+
+  if (e.key === 'Enter' || e.key === ' ') {
+    if (e.target.closest('button')) return;
+    const hist = e.target.closest('#hist');
+    if (hist) { e.preventDefault(); toggleHistView(); return; }
+    const card = e.target.closest('.sequence-card[data-act="select-player"]');
+    if (card) { e.preventDefault(); selectPlayer(card.dataset.player); return; }
+    const alt = e.target.closest('[data-act="alt3"]');
+    if (alt) { e.preventDefault(); alt.click(); return; }
+    const tr = e.target.closest('tr[data-act="row"], tr[data-act="row3"]');
+    if (tr) { e.preventDefault(); tr.click(); return; }
+  }
+  if (e.target.closest('input, textarea, select')) return;
+});
+
+/* =========================================================
+   Startup check
+   ========================================================= */
+/* Independent absorbing-chain solve used only to verify the
+   three-player correlation formula at startup. */
+function absorbingProbs3(P) {
+  const n = P[0].length;
+  const states = [''];
+  for (const p of P) {
+    for (let k = 1; k < n; k++) {
+      const s = p.slice(0, k);
+      if (!states.includes(s)) states.push(s);
+    }
+  }
+  const idx = new Map(states.map((s, i) => [s, i]));
+  const m = states.length;
+  const A = Array.from({ length: m }, (_, i) => {
+    const row = Array(m + 3).fill(0);
+    row[i] = 1;
+    return row;
+  });
+
+  for (let i = 0; i < m; i++) {
+    for (const ch of 'HT') {
+      const t = states[i] + ch;
+      const win = P.findIndex(p => t.endsWith(p));
+      if (win >= 0) { A[i][m + win] += 0.5; continue; }
+      let ns = '';
+      for (const s of states) {
+        if (s.length > ns.length && t.endsWith(s)) ns = s;
+      }
+      A[i][idx.get(ns)] -= 0.5;
+    }
+  }
+
+  for (let col = 0; col < m; col++) {
+    let piv = col;
+    for (let i = col + 1; i < m; i++) {
+      if (Math.abs(A[i][col]) > Math.abs(A[piv][col])) piv = i;
+    }
+    if (piv !== col) { const t = A[col]; A[col] = A[piv]; A[piv] = t; }
+    const d = A[col][col];
+    if (Math.abs(d) < 1e-12) return null;
+    for (let j = col; j < m + 3; j++) A[col][j] /= d;
+    for (let i = 0; i < m; i++) {
+      if (i === col) continue;
+      const f = A[i][col];
+      if (!f) continue;
+      for (let j = col; j < m + 3; j++) A[i][j] -= f * A[col][j];
+    }
+  }
+  return A[0].slice(m, m + 3);
+}
+
+function verifyThreePlayerMath() {
+  const problems = [];
+  let checked = 0;
+  let maxErr = 0;
+  const test = (n, i, j, k) => {
+    const E = engine3(n);
+    const P = [E.seqs[i], E.seqs[j], E.seqs[k]];
+    const fast = probs3At(E, i, j, k);
+    const slow = absorbingProbs3(P);
+    checked++;
+    if (!slow) { problems.push(`${P.join(' ')}: absorbing chain was singular`); return; }
+    for (let q = 0; q < 3; q++) {
+      const e = Math.abs(fast[q] - slow[q]);
+      if (e > maxErr) maxErr = e;
+    }
+    const sum = fast.reduce((a, b) => a + b, 0);
+    if (Math.abs(sum - 1) > 1e-9) problems.push(`${P.join(' ')}: probabilities sum to ${sum}`);
+    if (fast.some(v => v < -1e-9 || v > 1 + 1e-9)) problems.push(`${P.join(' ')}: probability out of range`);
+  };
+
+  const E3 = engine3(3);
+  for (let i = 0; i < E3.N; i++) {
+    for (let j = 0; j < E3.N; j++) {
+      if (j === i) continue;
+      for (let k = 0; k < E3.N; k++) {
+        if (k === i || k === j) continue;
+        test(3, i, j, k);
+      }
+    }
+  }
+  for (const n of [4, 5, 6]) {
+    const E = engine3(n);
+    const picks = [[0, 1, 2], [0, 2, 5], [1, 4, 9], [3, 7, 12], [5, 10, 15], [8, 13, 20]];
+    for (const [i, j, k] of picks) if (k < E.N) test(n, i, j, k);
+  }
+
+  if (problems.length) console.warn('[Penney] 3-player check failed:\n' + problems.slice(0, 8).join('\n'));
+  else console.info(`[Penney] ${checked} three-player triples verified against the absorbing chain (max error ${maxErr.toExponential(1)}).`);
+}
+
+function verifyAgainstSpec() {
+  if (!CONFIG.verifyData) return;
+  const problems = [];
+  let checked = 0;
+  const fstr = f => f[0] + '/' + f[1];
+
+  for (const mode of [3, 4]) {
+    for (const [p1, exp] of Object.entries(SPEC_REFERENCE[mode])) {
+      const a = analyze(p1);
+      const [counter, frac, trick, trickFrac] = exp;
+      if (a.best !== counter) problems.push(`${p1}: counter ${a.best} ≠ ${counter}`);
+      else if (fstr(a.bestFrac) !== frac) problems.push(`${p1}: odds ${fstr(a.bestFrac)} ≠ ${frac}`);
+      else if (mode === 4 && (a.def !== trick || fstr(a.defFrac) !== trickFrac)) {
+        problems.push(`${p1}: trick ${a.def} ${fstr(a.defFrac)} ≠ ${trick} ${trickFrac}`);
+      }
+      checked++;
+    }
+  }
+  if (problems.length) console.warn('[Penney] data check failed:\n' + problems.join('\n'));
+  else console.info(`[Penney] ${checked} matchups verified against the spec tables.`);
+}
+
+/* =========================================================
+   Init
+   ========================================================= */
+(function init() {
+  let stored = null;
+  try { stored = localStorage.getItem('penney-theme'); } catch (e) { /* ignore */ }
+  const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(stored || (systemDark ? 'dark' : 'light'));
+
+  document.getElementById('batchBtn').title =
+    `Run ${CONFIG.batchSize.toLocaleString()} simulated games`;
+
+  renderAll();
+  syncModeChrome();
+  verifyAgainstSpec();
+  verifyThreePlayerMath();
+})();
+</script>
+</body>
+</html>
